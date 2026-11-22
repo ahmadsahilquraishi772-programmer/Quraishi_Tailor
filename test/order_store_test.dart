@@ -1,0 +1,96 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quraishi_tailor/data/customer_store.dart';
+import 'package:quraishi_tailor/data/tailoring_order.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+void main() {
+  test('Prices use exact minor units and accept Dari input', () {
+    expect(OrderTerms.parsePrice('۱۲٫۰۵'), 1205);
+    expect(OrderTerms.amount(OrderTerms.parsePrice('0.10')! * 3), '0.30');
+    expect(OrderTerms.parseQuantity('۳'), 3);
+    expect(() => OrderTerms.parsePrice('1.001'), throwsFormatException);
+    expect(() => OrderTerms.parseQuantity('0'), throwsFormatException);
+  });
+  test('Version 3 migration preserves an existing pending order', () {
+    final db = sqlite3.openInMemory();
+    addTearDown(db.close);
+    db.execute("""
+      CREATE TABLE tailoring_orders(owner TEXT,customer TEXT,id TEXT,revision INTEGER,pending INTEGER,garment TEXT,notes TEXT,collar TEXT,sleeve TEXT,hem TEXT,pockets TEXT);
+      INSERT INTO tailoring_orders VALUES('owner','customer','legacy',7,1,'Coat','Original note',NULL,NULL,NULL,'');
+      PRAGMA user_version=3;
+    """);
+    final order = CustomerStore(db, 'owner').orders('customer').single;
+    expect(order.revision, 7);
+    expect(order.details.notes, 'Original note');
+    expect(order.details.quantity, 1);
+    expect(order.details.unitPriceMinor, isNull);
+    expect(order.details.deliveryDate, isNull);
+    expect(
+      db.select('SELECT pending FROM tailoring_orders').single['pending'],
+      1,
+    );
+  });
+  test(
+    'Order details stay separate by order, customer, account and revision',
+    () {
+      final db = sqlite3.openInMemory();
+      addTearDown(db.close);
+      final store = CustomerStore(db, 'owner');
+      final customer = store.save(name: 'Example', phone: '');
+      final second = store.save(name: 'Second', phone: '');
+      final stranger = CustomerStore(db, 'other');
+      const details = (
+        garment: 'Coat',
+        quantity: 3,
+        unitPriceMinor: 12345,
+        deliveryDate: '2028-02-29',
+        notes: 'یادداشت\nدوم',
+        collar: Collar.indian,
+        sleeve: Sleeve.cuffed,
+        hem: Hem.round,
+        pockets: {Pocket.side, Pocket.front},
+      );
+      const plain = (
+        garment: 'Shirt',
+        quantity: 1,
+        unitPriceMinor: null,
+        deliveryDate: null,
+        notes: '',
+        collar: null,
+        sleeve: null,
+        hem: null,
+        pockets: <Pocket>{},
+      );
+      store.saveOrder(customer.id, details);
+      final first = store.orders(customer.id).single;
+      store.saveOrder(customer.id, plain);
+      expect(store.orders(customer.id).last.details.notes, details.notes);
+      expect(first.details.collar, Collar.indian);
+      expect(first.details.quantity, 3);
+      expect(first.details.unitPriceMinor, 12345);
+      expect(first.details.deliveryDate, '2028-02-29');
+      expect(first.details.pockets, details.pockets);
+      expect(first.details.sleeve, Sleeve.cuffed);
+      expect(first.details.hem, Hem.round);
+      expect(stranger.orders(customer.id), isEmpty);
+      expect(
+        () => stranger.saveOrder(customer.id, plain),
+        throwsA(isA<SqliteException>()),
+      );
+      expect(
+        () => store.saveOrder(second.id, plain, original: first),
+        throwsStateError,
+      );
+      store.saveOrder(customer.id, plain, original: first);
+      expect(
+        () => store.saveOrder(customer.id, details, original: first),
+        throwsStateError,
+      );
+      expect(store.orders(customer.id).last.revision, 2);
+      expect(store.orders(customer.id).last.details.deliveryDate, isNull);
+      expect(store.orders(customer.id).last.details.unitPriceMinor, isNull);
+      expect(store.orders(customer.id).first.revision, 1);
+      expect(store.pendingCount, 4);
+    },
+  );
+}
