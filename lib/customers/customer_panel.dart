@@ -157,7 +157,7 @@ class _CustomerPanelState extends ConsumerState<CustomerPanel> {
           controller: search,
           onChanged: (_) => setState(() => offset = 0),
           decoration: const InputDecoration(
-            labelText: 'Search by name or phone',
+            labelText: 'Search by name, phone or customer ID',
           ),
         ),
         results.when(
@@ -183,6 +183,7 @@ class _CustomerPanelState extends ConsumerState<CustomerPanel> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(record.phone),
+                            SelectableText('ID: ${record.id}'),
                             TextButton(
                               onPressed: () =>
                                   setState(() => ordering = record),

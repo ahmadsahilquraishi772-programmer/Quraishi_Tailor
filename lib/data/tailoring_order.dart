@@ -1,4 +1,5 @@
 import 'numeric_input.dart';
+import 'measurement.dart';
 
 enum Collar {
   pakistani('پاکستانی'),
@@ -46,7 +47,12 @@ typedef OrderDetails = ({
   Hem? hem,
   Set<Pocket> pockets,
 });
-typedef TailoringOrder = ({String id, int revision, OrderDetails details});
+typedef TailoringOrder = ({
+  String id,
+  int revision,
+  OrderDetails details,
+  Map<Measurement, double>? measurements,
+});
 
 abstract final class OrderTerms {
   static const maxQuantity = 9999;

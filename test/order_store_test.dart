@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quraishi_tailor/data/customer_store.dart';
+import 'package:quraishi_tailor/data/measurement.dart';
 import 'package:quraishi_tailor/data/tailoring_order.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -22,6 +23,7 @@ void main() {
     final order = CustomerStore(db, 'owner').orders('customer').single;
     expect(order.revision, 7);
     expect(order.details.notes, 'Original note');
+    expect(order.measurements, isNull);
     expect(order.details.quantity, 1);
     expect(order.details.unitPriceMinor, isNull);
     expect(order.details.deliveryDate, isNull);
@@ -63,7 +65,15 @@ void main() {
       );
       store.saveOrder(customer.id, details);
       final first = store.orders(customer.id).single;
+      expect(first.measurements, isEmpty);
+      final measured = store.saveMeasurements(customer, {
+        Measurement.chest: 95.5,
+      });
       store.saveOrder(customer.id, plain);
+      store.saveMeasurements(measured, {Measurement.chest: 101});
+      expect(store.orders(customer.id).first.measurements, {
+        Measurement.chest: 95.5,
+      });
       expect(store.orders(customer.id).last.details.notes, details.notes);
       expect(first.details.collar, Collar.indian);
       expect(first.details.quantity, 3);
@@ -87,10 +97,16 @@ void main() {
         throwsStateError,
       );
       expect(store.orders(customer.id).last.revision, 2);
+      expect(store.orders(customer.id).last.measurements, isEmpty);
       expect(store.orders(customer.id).last.details.deliveryDate, isNull);
       expect(store.orders(customer.id).last.details.unitPriceMinor, isNull);
       expect(store.orders(customer.id).first.revision, 1);
       expect(store.pendingCount, 4);
+      expect(
+        store.search(query: customer.id.toUpperCase()).single.id,
+        customer.id,
+      );
+      expect(stranger.search(query: customer.id), isEmpty);
     },
   );
 }

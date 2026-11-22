@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/customer_store.dart';
+import '../data/measurement.dart';
 import '../data/tailoring_order.dart';
 
 class OrderPanel extends StatefulWidget {
@@ -189,6 +190,31 @@ class _OrderPanelState extends State<OrderPanel> {
           controller: garment,
           decoration: const InputDecoration(labelText: 'Garment name'),
         ),
+        if (original case final order?)
+          ExpansionTile(
+            title: const Text('Measurements at order creation'),
+            children: [
+              if (order.measurements == null)
+                const Text(
+                  'Historical measurements are unavailable for this order.',
+                )
+              else if (order.measurements!.isEmpty)
+                const Text(
+                  'No measurements were recorded when this order was created.',
+                )
+              else
+                for (final field in Measurement.values)
+                  if (order.measurements![field] case final value?)
+                    ListTile(
+                      title: Text(field.label),
+                      trailing: Text('$value cm'),
+                    ),
+            ],
+          )
+        else
+          const Text(
+            'Saving this order also saves a copy of the current customer measurements.',
+          ),
         TextField(
           controller: quantity,
           keyboardType: TextInputType.number,

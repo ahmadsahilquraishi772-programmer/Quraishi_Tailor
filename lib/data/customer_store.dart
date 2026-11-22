@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:sqlite3/common.dart';
@@ -15,8 +16,8 @@ class CustomerStore {
     _db.execute('PRAGMA foreign_keys = ON');
     _transaction(() {
       final version = _db.userVersion;
-      if (version == 5) return;
-      if (version < 0 || version > 4) {
+      if (version == 6) return;
+      if (version < 0 || version > 5) {
         throw StateError('Unsupported database version: $version');
       }
       if (version == 0) {
@@ -65,13 +66,19 @@ class CustomerStore {
         PRAGMA user_version = 4;
       ''');
       }
-      _db.execute('''
+      if (version < 5) {
+        _db.execute('''
         CREATE TABLE gallery_designs (
           id INTEGER PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL,
           thumbnail BLOB NOT NULL, image BLOB NOT NULL
         );
         CREATE INDEX gallery_owner ON gallery_designs(owner,id);
         PRAGMA user_version = 5;
+      ''');
+      }
+      _db.execute('''
+        ALTER TABLE tailoring_orders ADD COLUMN measurements_cm TEXT;
+        PRAGMA user_version = 6;
       ''');
     });
   }
@@ -144,10 +151,10 @@ class CustomerStore {
         .select(
           '''
       SELECT id, name, phone, revision FROM customers WHERE owner = ?
-      AND (instr(lower(name), lower(?)) > 0 OR instr(phone, ?) > 0)
+      AND (instr(lower(name), lower(?)) > 0 OR instr(phone, ?) > 0 OR instr(id, lower(?)) > 0)
       ORDER BY name COLLATE NOCASE, id LIMIT ? OFFSET ?
     ''',
-          [_owner, query.trim(), query.trim(), pageSize, offset],
+          [_owner, query.trim(), query.trim(), query.trim(), pageSize, offset],
         )
         .map(_record)
         .toList();
@@ -169,6 +176,18 @@ class CustomerStore {
         (row) => (
           id: row['id'] as String,
           revision: row['revision'] as int,
+          measurements: row['measurements_cm'] == null
+              ? null
+              : Map<Measurement, double>.unmodifiable(
+                  (jsonDecode(
+                    row['measurements_cm'] as String,
+                  ) as Map<String, dynamic>).map(
+                    (key, value) => MapEntry(
+                      Measurement.values.byName(key),
+                      (value as num).toDouble(),
+                    ),
+                  ),
+                ),
           details: (
             garment: row['garment'] as String,
             quantity: row['quantity'] as int,
@@ -224,9 +243,10 @@ class CustomerStore {
     ];
     if (original == null) {
       _db.execute(
-        '''INSERT INTO tailoring_orders(owner,customer,id,revision,pending,quantity,unit_price_afn_minor,delivery_date,garment,notes,collar,sleeve,hem,pockets)
-        VALUES(?,?,lower(hex(randomblob(16))),1,1,?,?,?,?,?,?,?,?,?)''',
-        [_owner, customerId, ...fields],
+        '''INSERT INTO tailoring_orders(owner,customer,id,revision,pending,quantity,unit_price_afn_minor,delivery_date,garment,notes,collar,sleeve,hem,pockets,measurements_cm)
+        VALUES(?,?,lower(hex(randomblob(16))),1,1,?,?,?,?,?,?,?,?,?,
+        (SELECT json_group_object(field,cm) FROM measurements WHERE owner=? AND id=?))''',
+        [_owner, customerId, ...fields, _owner, customerId],
       );
     } else {
       _db.execute(
