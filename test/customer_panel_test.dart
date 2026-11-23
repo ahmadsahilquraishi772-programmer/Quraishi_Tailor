@@ -6,8 +6,6 @@ import 'package:quraishi_tailor/data/customer_provider.dart';
 import 'package:quraishi_tailor/data/customer_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-import 'session_fixture.dart';
-
 void main() {
   testWidgets('Register, search and edit a customer through the workspace', (
     tester,
@@ -16,10 +14,7 @@ void main() {
     addTearDown(store.close);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          verifiedSession,
-          customerStoreProvider.overrideWith((ref) async => store),
-        ],
+        overrides: [customerStoreProvider.overrideWith((ref) async => store)],
         child: const TailorApp(),
       ),
     );

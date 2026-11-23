@@ -4,8 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'design/appearance.dart';
 import 'design/components.dart';
-import 'auth/account_gate.dart';
-import 'auth/session.dart';
+import 'backup/backup_panel.dart';
 import 'customers/customer_panel.dart';
 import 'gallery/design_gallery.dart';
 
@@ -75,7 +74,6 @@ class TailorApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
     title: 'Quraishi Tailor',
-    builder: (context, child) => AccountGate(child: child!),
     theme: ref.watch(appearanceProvider).theme(Brightness.light),
     darkTheme: ref.watch(appearanceProvider).theme(Brightness.dark),
     themeMode: ref.watch(appearanceProvider).mode,
@@ -86,12 +84,12 @@ class TailorApp extends ConsumerWidget {
   );
 }
 
-class Workspace extends StatelessWidget {
+class Workspace extends ConsumerWidget {
   const Workspace({required this.section, super.key});
   final TailorSection section;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= Design.tablet;
     const sections = TailorSection.values;
     void select(int index) => context.go(sections[index].path);
@@ -133,7 +131,12 @@ class Workspace extends StatelessWidget {
                     if (section == TailorSection.measurements)
                       const CustomerPanel(pickMeasurements: true),
                     if (section == TailorSection.settings)
-                      const _SignOutButton(),
+                      BackupPanel(
+                        appearance: ref.watch(appearanceProvider).encoded,
+                        restoreAppearance: (value) => ref
+                            .read(appearanceProvider.notifier)
+                            .change(Appearance.decode(value)),
+                      ),
                     if (section == TailorSection.home)
                       for (final item in [
                         TailorSection.measurements,
@@ -170,26 +173,6 @@ class Workspace extends StatelessWidget {
             ),
     );
   }
-}
-
-class _SignOutButton extends ConsumerWidget {
-  const _SignOutButton();
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => TextButton(
-    onPressed: () async {
-      try {
-        final auth = await ref.read(backendProvider.future);
-        await auth.signOut();
-      } on Exception {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Sign out failed. Please retry.')),
-          );
-        }
-      }
-    },
-    child: const Text('Sign out'),
-  );
 }
 
 class AppearancePanel extends ConsumerStatefulWidget {

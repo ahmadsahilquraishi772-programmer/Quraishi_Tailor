@@ -5,6 +5,28 @@ import 'package:quraishi_tailor/data/customer_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('Existing customer lists migrate to indexed, stable pagination', () {
+    final db = sqlite3.openInMemory();
+    addTearDown(db.close);
+    final first = CustomerStore(db, 'account');
+    for (var index = 0; index < 52; index++) {
+      first.save(name: 'Same name', phone: index.toString());
+    }
+    db.execute('DROP INDEX customers_by_name');
+    db.userVersion = 7;
+    final store = CustomerStore(db, 'account');
+    final results = [...store.search(query: '  '), ...store.search(offset: 50)];
+    expect(results.map((row) => row.id).toSet().length, 52);
+    expect(store.pendingCount, 52);
+    final plan = db.select(
+      'EXPLAIN QUERY PLAN SELECT id,name,phone,revision FROM customers WHERE owner=? ORDER BY name COLLATE NOCASE,id LIMIT 50',
+      ['account'],
+    );
+    expect(
+      plan.map((row) => row['detail']).join(' '),
+      contains('customers_by_name'),
+    );
+  });
   test(
     'Saved edits survive reopening, stale edits and cross-account writes fail',
     () {

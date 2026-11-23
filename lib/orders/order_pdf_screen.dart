@@ -57,12 +57,22 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Order PDF')),
-    body: PdfPreview(
+    body: kIsWeb ? Center(
+      child: FilledButton.icon(
+        icon: const Icon(Icons.download),
+        label: const Text('Download order PDF'),
+        onPressed: saving ? null : () => save(context,
+          (format) => buildOrderPdf(widget.customer, widget.order, format),
+          PdfPageFormat.a4),
+      ),
+    ) : PdfPreview(
       initialPageFormat: PdfPageFormat.a4,
       canDebug: false,
       pdfFileName: filename,
       actions: [
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        if (!kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.windows))
           Tooltip(
             message: 'Save PDF to device',
             child: PdfPreviewAction(

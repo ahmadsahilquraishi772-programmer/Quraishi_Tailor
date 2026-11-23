@@ -6,6 +6,8 @@ import 'package:sqlite3/common.dart';
 import 'measurement.dart';
 import 'tailoring_order.dart';
 
+part 'workshop_snapshot.dart';
+
 typedef CustomerRecord = ({String id, String name, String phone, int revision});
 typedef DesignTile = ({int id, String name, Uint8List thumbnail});
 
@@ -18,8 +20,8 @@ class CustomerStore {
     _db.execute('PRAGMA foreign_keys = ON');
     _transaction(() {
       final version = _db.userVersion;
-      if (version == 7) return;
-      if (version < 0 || version > 6) {
+      if (version == 8) return;
+      if (version < 0 || version > 7) {
         throw StateError('Unsupported database version: $version');
       }
       if (version == 0) {
@@ -84,8 +86,13 @@ class CustomerStore {
         PRAGMA user_version = 6;
       ''');
       }
-      _db.execute('ALTER TABLE tailoring_orders ADD COLUMN visit_date TEXT');
-      _db.userVersion = 7;
+      if (version < 7) {
+        _db.execute('ALTER TABLE tailoring_orders ADD COLUMN visit_date TEXT');
+      }
+      _db.execute(
+        'CREATE INDEX customers_by_name ON customers(owner,name COLLATE NOCASE,id)',
+      );
+      _db.userVersion = 8;
     });
   }
 
@@ -179,14 +186,23 @@ class CustomerStore {
 
   List<CustomerRecord> search({String query = '', int offset = 0}) {
     if (offset < 0) throw ArgumentError.value(offset);
+    final term = query.trim();
+    final filter = term.isEmpty
+        ? ''
+        : 'AND (instr(lower(name), lower(?)) > 0 OR instr(phone, ?) > 0 OR instr(id, lower(?)) > 0)';
     return _db
         .select(
           '''
       SELECT id, name, phone, revision FROM customers WHERE owner = ?
-      AND (instr(lower(name), lower(?)) > 0 OR instr(phone, ?) > 0 OR instr(id, lower(?)) > 0)
+      $filter
       ORDER BY name COLLATE NOCASE, id LIMIT ? OFFSET ?
     ''',
-          [_owner, query.trim(), query.trim(), query.trim(), pageSize, offset],
+          [
+            _owner,
+            if (term.isNotEmpty) ...[term, term, term],
+            pageSize,
+            offset,
+          ],
         )
         .map(_record)
         .toList();

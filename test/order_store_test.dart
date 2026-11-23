@@ -30,6 +30,7 @@ void main() {
     addTearDown(db.close);
     db.execute("""
       CREATE TABLE tailoring_orders(owner TEXT,customer TEXT,id TEXT,revision INTEGER,pending INTEGER,garment TEXT,notes TEXT,collar TEXT,sleeve TEXT,hem TEXT,pockets TEXT);
+      CREATE TABLE customers(owner TEXT,name TEXT,id TEXT);
       INSERT INTO tailoring_orders VALUES('owner','customer','legacy',7,1,'Coat','Original note',NULL,NULL,NULL,'');
       PRAGMA user_version=3;
     """);

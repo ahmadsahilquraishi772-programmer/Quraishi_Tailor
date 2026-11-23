@@ -6,8 +6,6 @@ import 'package:quraishi_tailor/data/customer_provider.dart';
 import 'package:quraishi_tailor/data/customer_store.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-import 'session_fixture.dart';
-
 void main() {
   testWidgets('Side navigation remains usable in a short window', (
     tester,
@@ -16,9 +14,7 @@ void main() {
     tester.view.physicalSize = const Size(1024, 220);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(
-      ProviderScope(overrides: [verifiedSession], child: const TailorApp()),
-    );
+    await tester.pumpWidget(const ProviderScope(child: TailorApp()));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final settings = find.byIcon(Icons.settings_outlined);
@@ -41,7 +37,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            verifiedSession,
             customerStoreProvider.overrideWith((ref) async {
               final store = CustomerStore(sqlite3.openInMemory(), 'test-user');
               ref.onDispose(store.close);

@@ -4,8 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quraishi_tailor/app.dart';
 import 'package:quraishi_tailor/design/appearance.dart';
 
-import 'session_fixture.dart';
-
 void main() {
   test(
     'Every palette and mode can be restored; invalid data uses defaults',
@@ -27,7 +25,6 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          verifiedSession,
           saveAppearance.overrideWithValue((value) async {
             saved = value;
           }),
