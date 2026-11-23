@@ -41,6 +41,7 @@ typedef OrderDetails = ({
   int quantity,
   int? unitPriceMinor,
   String? deliveryDate,
+  String? visitDate,
   String notes,
   Collar? collar,
   Sleeve? sleeve,
@@ -89,14 +90,20 @@ abstract final class OrderTerms {
         (price != null && (price < 0 || price > maxPrice))) {
       throw const FormatException('Invalid quantity or unit price.');
     }
-    final day = details.deliveryDate;
-    if (day != null) {
+    validateDates(details.visitDate, details.deliveryDate);
+  }
+
+  static void validateDates(String? visit, String? delivery) {
+    for (final day in [visit, delivery].nonNulls) {
       final parsed = DateTime.tryParse(day);
       if (parsed == null ||
           !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day) ||
           date(parsed) != day) {
-        throw const FormatException('Invalid delivery date.');
+        throw const FormatException('Invalid calendar date.');
       }
+    }
+    if (visit != null && delivery != null && visit.compareTo(delivery) > 0) {
+      throw const FormatException('Delivery cannot be before the visit.');
     }
   }
 }

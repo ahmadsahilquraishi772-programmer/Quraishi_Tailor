@@ -1,49 +1,18 @@
-import 'dart:typed_data';
-import 'dart:ui' as ui;
-
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart' show SharePlus;
 
 import '../data/customer_provider.dart';
 import '../data/customer_store.dart';
+import 'share_design.dart';
+import 'design_png.dart';
+import 'capture_design.dart';
 
-Future<Uint8List> _thumbnail(Uint8List bytes) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  try {
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    try {
-      if (descriptor.width * descriptor.height > 32000000) {
-        throw const FormatException();
-      }
-      final codec = await descriptor.instantiateCodec(
-        targetWidth: descriptor.width >= descriptor.height ? 180 : null,
-        targetHeight: descriptor.height > descriptor.width ? 180 : null,
-      );
-      try {
-        final frame = await codec.getNextFrame();
-        try {
-          final data = await frame.image.toByteData(
-            format: ui.ImageByteFormat.png,
-          );
-          if (data == null) throw const FormatException();
-          return data.buffer.asUint8List(
-            data.offsetInBytes,
-            data.lengthInBytes,
-          );
-        } finally {
-          frame.image.dispose();
-        }
-      } finally {
-        codec.dispose();
-      }
-    } finally {
-      descriptor.dispose();
-    }
-  } finally {
-    buffer.dispose();
-  }
-}
+enum _DesignAction { rename, share, delete }
 
 class DesignGallery extends ConsumerStatefulWidget {
   const DesignGallery({super.key});
@@ -56,6 +25,7 @@ class _DesignGalleryState extends ConsumerState<DesignGallery> {
   bool busy = false;
   String message = '';
   int offset = 0;
+  DesignSort sort = DesignSort.newest;
   final search = TextEditingController();
   @override
   void dispose() {
@@ -63,34 +33,69 @@ class _DesignGalleryState extends ConsumerState<DesignGallery> {
     super.dispose();
   }
 
-  Future<void> add(CustomerStore store) async {
+  bool isCurrent(CustomerStore store) =>
+      mounted &&
+      identical(ref.read(customerStoreProvider).asData?.value, store);
+
+  Future<void> add(CustomerStore store, {bool camera = false}) async {
     if (busy) return;
     setState(() {
       busy = true;
       message = '';
     });
     try {
-      const types = XTypeGroup(
-        label: 'Design photos',
-        extensions: ['jpg', 'jpeg', 'png'],
-        mimeTypes: ['image/jpeg', 'image/png'],
-        uniformTypeIdentifiers: ['public.jpeg', 'public.png'],
-      );
-      final file = await openFile(acceptedTypeGroups: [types]);
-      if (!mounted || file == null) return;
-      if (await file.length() > CustomerStore.maxImageBytes) {
-        throw const FormatException();
+      if (camera) {
+        final saved = await captureDesign(
+          store: store,
+          isCurrent: () => isCurrent(store),
+          confirm: (thumb) async =>
+              await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Save this design photo?'),
+                  content: Image.memory(thumb, fit: BoxFit.contain),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Save photo'),
+                    ),
+                  ],
+                ),
+              ) ??
+              false,
+        );
+        if (!saved) return;
+      } else {
+        const types = XTypeGroup(
+          label: 'Design photos',
+          extensions: ['jpg', 'jpeg', 'png'],
+          mimeTypes: ['image/jpeg', 'image/png'],
+          uniformTypeIdentifiers: ['public.jpeg', 'public.png'],
+        );
+        final file = await openFile(acceptedTypeGroups: [types]);
+        if (!mounted || file == null) return;
+        if (await file.length() > CustomerStore.maxImageBytes) {
+          throw const FormatException();
+        }
+        final bytes = await file.readAsBytes();
+        final thumb = await designPng(bytes, maxEdge: 180);
+        if (!isCurrent(store)) {
+          return;
+        }
+        store.addDesign(file.name, bytes, thumb);
       }
-      final bytes = await file.readAsBytes();
-      final thumb = await _thumbnail(bytes);
-      if (!mounted ||
-          !identical(ref.read(customerStoreProvider).asData?.value, store)) {
-        return;
-      }
-      store.addDesign(file.name, bytes, thumb);
+      if (!isCurrent(store)) return;
       search.clear();
       offset = 0;
       message = 'Design saved on this device.';
+    } on PlatformException {
+      message = camera
+          ? 'Camera unavailable. Check camera access or import a photo instead.'
+          : 'Could not open the selected file.';
     } catch (_) {
       message =
           'Import failed. Choose a JPEG or PNG up to 8 MB and 32 megapixels.';
@@ -124,6 +129,87 @@ class _DesignGalleryState extends ConsumerState<DesignGallery> {
     }
   }
 
+  Future<void> share(CustomerStore store, DesignTile design) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      final params = await prepareDesignShare(store, design.id);
+      if (!mounted ||
+          !identical(ref.read(customerStoreProvider).asData?.value, store)) {
+        return;
+      }
+      await SharePlus.instance.share(params);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => message = 'Could not share this design. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> manage(
+    CustomerStore store,
+    DesignTile design, {
+    required bool remove,
+  }) async {
+    var name = design.name;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(remove ? 'Delete design?' : 'Rename design'),
+        content: remove
+            ? Text(
+                'Remove “${design.name}” from this device? This cannot be undone.',
+              )
+            : TextFormField(
+                initialValue: name,
+                maxLength: 255,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Design name'),
+                onChanged: (value) => name = value,
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(remove ? 'Delete' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true ||
+        !mounted ||
+        !identical(ref.read(customerStoreProvider).asData?.value, store)) {
+      return;
+    }
+    try {
+      if (remove) {
+        store.deleteDesign(design.id);
+      } else {
+        store.renameDesign(design.id, name);
+      }
+      setState(() {
+        offset = 0;
+        message = remove
+            ? 'Design deleted from this device.'
+            : 'Design renamed.';
+      });
+    } on FormatException catch (failure) {
+      setState(() => message = failure.message);
+    } catch (_) {
+      setState(() => message = 'Could not update this design.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!expanded) {
@@ -150,7 +236,7 @@ class _DesignGalleryState extends ConsumerState<DesignGallery> {
           data: (store) {
             List<DesignTile> rows;
             try {
-              rows = store.designs(search.text, offset);
+              rows = store.designs(search.text, offset, sort: sort);
             } on Exception {
               return const Text('Could not read local designs.');
             }
@@ -159,14 +245,41 @@ class _DesignGalleryState extends ConsumerState<DesignGallery> {
               children: [
                 FilledButton(
                   onPressed: busy ? null : () => add(store),
-                  child: Text(busy ? 'Importing…' : 'Import design photo'),
+                  child: const Text('Import design photo'),
                 ),
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => add(store, camera: true),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Take design photo'),
+                  ),
                 TextField(
                   controller: search,
                   onChanged: (_) => setState(() => offset = 0),
                   decoration: const InputDecoration(
                     labelText: 'Search designs',
                   ),
+                ),
+                DropdownButton<DesignSort>(
+                  value: sort,
+                  items: const [
+                    DropdownMenuItem(
+                      value: DesignSort.newest,
+                      child: Text('Newest first'),
+                    ),
+                    DropdownMenuItem(
+                      value: DesignSort.name,
+                      child: Text('Sort by name'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() {
+                        sort = value;
+                        offset = 0;
+                      });
+                    }
+                  },
                 ),
                 if (message.isNotEmpty)
                   Semantics(liveRegion: true, child: Text(message)),
@@ -178,22 +291,52 @@ class _DesignGalleryState extends ConsumerState<DesignGallery> {
                     for (final design in rows)
                       SizedBox(
                         width: 128,
-                        child: TextButton(
-                          onPressed: () => preview(store, design),
-                          child: Column(
-                            children: [
-                              Image.memory(
-                                design.thumbnail,
-                                height: 96,
-                                fit: BoxFit.contain,
+                        child: Column(
+                          children: [
+                            TextButton(
+                              onPressed: () => preview(store, design),
+                              child: Column(
+                                children: [
+                                  Image.memory(
+                                    design.thumbnail,
+                                    height: 96,
+                                    fit: BoxFit.contain,
+                                  ),
+                                  Text(
+                                    design.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
                               ),
-                              Text(
-                                design.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
+                            ),
+                            PopupMenuButton<_DesignAction>(
+                              enabled: !busy,
+                              tooltip: 'Manage ${design.name}',
+                              onSelected: (action) =>
+                                  action == _DesignAction.share
+                                  ? share(store, design)
+                                  : manage(
+                                      store,
+                                      design,
+                                      remove: action == _DesignAction.delete,
+                                    ),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: _DesignAction.rename,
+                                  child: Text('Rename'),
+                                ),
+                                PopupMenuItem(
+                                  value: _DesignAction.share,
+                                  child: Text('Share image'),
+                                ),
+                                PopupMenuItem(
+                                  value: _DesignAction.delete,
+                                  child: Text('Delete'),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                   ],

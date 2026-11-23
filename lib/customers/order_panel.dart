@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/customer_store.dart';
 import '../data/measurement.dart';
 import '../data/tailoring_order.dart';
+import '../orders/order_pdf_screen.dart';
 
 class OrderPanel extends StatefulWidget {
   const OrderPanel({
@@ -24,6 +25,7 @@ class _OrderPanelState extends State<OrderPanel> {
   final quantity = TextEditingController();
   final price = TextEditingController();
   String? deliveryDate;
+  String? visitDate;
   Collar? collar;
   Sleeve? sleeve;
   Hem? hem;
@@ -53,6 +55,9 @@ class _OrderPanelState extends State<OrderPanel> {
           ? ''
           : OrderTerms.amount(details!.unitPriceMinor!);
       deliveryDate = details?.deliveryDate;
+      visitDate = order == null
+          ? OrderTerms.date(DateTime.now())
+          : details?.visitDate;
       collar = details?.collar;
       sleeve = details?.sleeve;
       hem = details?.hem;
@@ -71,6 +76,7 @@ class _OrderPanelState extends State<OrderPanel> {
         quantity: OrderTerms.parseQuantity(quantity.text),
         unitPriceMinor: OrderTerms.parsePrice(price.text),
         deliveryDate: deliveryDate,
+        visitDate: visitDate,
         notes: notes.text,
         collar: collar,
         sleeve: sleeve,
@@ -96,6 +102,35 @@ class _OrderPanelState extends State<OrderPanel> {
       );
     }
   }
+
+  Widget dateField(String label, String? day, ValueChanged<String?> change) =>
+      Column(
+        children: [
+          TextButton(
+            onPressed: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: day == null ? DateTime.now() : DateTime.parse(day),
+                firstDate: DateTime(1),
+                lastDate: DateTime(9999, 12, 31),
+              );
+              if (mounted && picked != null) {
+                setState(() => change(OrderTerms.date(picked)));
+              }
+            },
+            child: Text(
+              day == null
+                  ? 'Choose ${label.toLowerCase()} date'
+                  : '$label: $day',
+            ),
+          ),
+          if (day != null)
+            TextButton(
+              onPressed: () => setState(() => change(null)),
+              child: Text('Clear ${label.toLowerCase()} date'),
+            ),
+        ],
+      );
 
   Widget choices<T>(
     String label,
@@ -155,12 +190,23 @@ class _OrderPanelState extends State<OrderPanel> {
                     'Total: ${OrderTerms.amount(price * order.details.quantity)} AFN',
                   if (order.details.deliveryDate case final due?)
                     'Delivery: $due',
+                  if (order.details.visitDate case final day?) 'Visit: $day',
                   if (order.details.notes.isNotEmpty) order.details.notes,
                 ].join('\n'),
                 maxLines: 5,
                 overflow: TextOverflow.ellipsis,
               ),
               onTap: () => edit(order),
+              trailing: IconButton(
+                tooltip: 'Preview order PDF',
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        OrderPdfScreen(customer: widget.customer, order: order),
+                  ),
+                ),
+              ),
             ),
           if (offset > 0)
             TextButton(
@@ -227,31 +273,8 @@ class _OrderPanelState extends State<OrderPanel> {
             labelText: 'Unit price (AFN, optional)',
           ),
         ),
-        TextButton(
-          onPressed: () async {
-            final selected = await showDatePicker(
-              context: context,
-              initialDate: deliveryDate == null
-                  ? DateTime.now()
-                  : DateTime.parse(deliveryDate!),
-              firstDate: DateTime(1),
-              lastDate: DateTime(9999, 12, 31),
-            );
-            if (mounted && selected != null) {
-              setState(() => deliveryDate = OrderTerms.date(selected));
-            }
-          },
-          child: Text(
-            deliveryDate == null
-                ? 'Choose delivery date'
-                : 'Delivery: $deliveryDate',
-          ),
-        ),
-        if (deliveryDate != null)
-          TextButton(
-            onPressed: () => setState(() => deliveryDate = null),
-            child: const Text('Clear delivery date'),
-          ),
+        dateField('Visit', visitDate, (day) => visitDate = day),
+        dateField('Delivery', deliveryDate, (day) => deliveryDate = day),
         choices<Collar>(
           'یخن',
           Collar.values,

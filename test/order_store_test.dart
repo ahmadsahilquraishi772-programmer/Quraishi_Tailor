@@ -5,6 +5,19 @@ import 'package:quraishi_tailor/data/tailoring_order.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('Visit and delivery allow same-day or unknown dates but reject invalid timelines', () {
+    OrderTerms.validateDates('2028-02-29', '2028-02-29');
+    OrderTerms.validateDates(null, '2028-02-29');
+    OrderTerms.validateDates('2028-02-29', null);
+    expect(
+      () => OrderTerms.validateDates('2028-03-01', '2028-02-29'),
+      throwsFormatException,
+    );
+    expect(
+      () => OrderTerms.validateDates('2027-02-29', null),
+      throwsFormatException,
+    );
+  });
   test('Prices use exact minor units and accept Dari input', () {
     expect(OrderTerms.parsePrice('۱۲٫۰۵'), 1205);
     expect(OrderTerms.amount(OrderTerms.parsePrice('0.10')! * 3), '0.30');
@@ -27,6 +40,7 @@ void main() {
     expect(order.details.quantity, 1);
     expect(order.details.unitPriceMinor, isNull);
     expect(order.details.deliveryDate, isNull);
+    expect(order.details.visitDate, isNull);
     expect(
       db.select('SELECT pending FROM tailoring_orders').single['pending'],
       1,
@@ -46,6 +60,7 @@ void main() {
         quantity: 3,
         unitPriceMinor: 12345,
         deliveryDate: '2028-02-29',
+        visitDate: '2028-02-27',
         notes: 'یادداشت\nدوم',
         collar: Collar.indian,
         sleeve: Sleeve.cuffed,
@@ -57,6 +72,7 @@ void main() {
         quantity: 1,
         unitPriceMinor: null,
         deliveryDate: null,
+        visitDate: null,
         notes: '',
         collar: null,
         sleeve: null,
@@ -79,6 +95,7 @@ void main() {
       expect(first.details.quantity, 3);
       expect(first.details.unitPriceMinor, 12345);
       expect(first.details.deliveryDate, '2028-02-29');
+      expect(first.details.visitDate, '2028-02-27');
       expect(first.details.pockets, details.pockets);
       expect(first.details.sleeve, Sleeve.cuffed);
       expect(first.details.hem, Hem.round);
@@ -99,6 +116,7 @@ void main() {
       expect(store.orders(customer.id).last.revision, 2);
       expect(store.orders(customer.id).last.measurements, isEmpty);
       expect(store.orders(customer.id).last.details.deliveryDate, isNull);
+      expect(store.orders(customer.id).last.details.visitDate, isNull);
       expect(store.orders(customer.id).last.details.unitPriceMinor, isNull);
       expect(store.orders(customer.id).first.revision, 1);
       expect(store.pendingCount, 4);

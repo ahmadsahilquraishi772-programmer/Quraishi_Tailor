@@ -9,6 +9,8 @@ import 'tailoring_order.dart';
 typedef CustomerRecord = ({String id, String name, String phone, int revision});
 typedef DesignTile = ({int id, String name, Uint8List thumbnail});
 
+enum DesignSort { newest, name }
+
 class CustomerStore {
   static const pageSize = 50;
   CustomerStore(this._db, this._owner) {
@@ -16,8 +18,8 @@ class CustomerStore {
     _db.execute('PRAGMA foreign_keys = ON');
     _transaction(() {
       final version = _db.userVersion;
-      if (version == 6) return;
-      if (version < 0 || version > 5) {
+      if (version == 7) return;
+      if (version < 0 || version > 6) {
         throw StateError('Unsupported database version: $version');
       }
       if (version == 0) {
@@ -76,10 +78,14 @@ class CustomerStore {
         PRAGMA user_version = 5;
       ''');
       }
-      _db.execute('''
+      if (version < 6) {
+        _db.execute('''
         ALTER TABLE tailoring_orders ADD COLUMN measurements_cm TEXT;
         PRAGMA user_version = 6;
       ''');
+      }
+      _db.execute('ALTER TABLE tailoring_orders ADD COLUMN visit_date TEXT');
+      _db.userVersion = 7;
     });
   }
 
@@ -89,11 +95,16 @@ class CustomerStore {
 
   static const designPageSize = 12;
   static const maxImageBytes = 8 * 1024 * 1024;
+  static String checkedDesignName(String value) {
+    final name = value.trim();
+    if (name.isEmpty || name.length > 255) {
+      throw const FormatException('Enter a name of 1–255 characters.');
+    }
+    return name;
+  }
 
   void addDesign(String name, Uint8List image, Uint8List thumbnail) {
-    if (name.trim().isEmpty ||
-        name.length > 255 ||
-        image.isEmpty ||
+    if (image.isEmpty ||
         image.length > maxImageBytes ||
         thumbnail.isEmpty ||
         thumbnail.length > 512 * 1024) {
@@ -101,13 +112,34 @@ class CustomerStore {
     }
     _db.execute(
       'INSERT INTO gallery_designs(owner,name,image,thumbnail) VALUES(?,?,?,?)',
-      [_owner, name.trim(), image, thumbnail],
+      [_owner, checkedDesignName(name), image, thumbnail],
     );
   }
 
-  List<DesignTile> designs(String query, int offset) => _db
+  void renameDesign(int id, String name) {
+    _db.execute('UPDATE gallery_designs SET name=? WHERE owner=? AND id=?', [
+      checkedDesignName(name),
+      _owner,
+      id,
+    ]);
+    if (_db.updatedRows != 1) throw StateError('Design unavailable');
+  }
+
+  void deleteDesign(int id) {
+    _db.execute('DELETE FROM gallery_designs WHERE owner=? AND id=?', [
+      _owner,
+      id,
+    ]);
+    if (_db.updatedRows != 1) throw StateError('Design unavailable');
+  }
+
+  List<DesignTile> designs(
+    String query,
+    int offset, {
+    DesignSort sort = DesignSort.newest,
+  }) => _db
       .select(
-        'SELECT id,name,thumbnail FROM gallery_designs WHERE owner=? AND instr(lower(name),lower(?))>0 ORDER BY id DESC LIMIT ? OFFSET ?',
+        'SELECT id,name,thumbnail FROM gallery_designs WHERE owner=? AND instr(lower(name),lower(?))>0 ORDER BY ${sort == DesignSort.name ? "name COLLATE NOCASE, " : ""}id DESC LIMIT ? OFFSET ?',
         [_owner, query.trim(), designPageSize, offset],
       )
       .map(
@@ -193,6 +225,7 @@ class CustomerStore {
             quantity: row['quantity'] as int,
             unitPriceMinor: row['unit_price_afn_minor'] as int?,
             deliveryDate: row['delivery_date'] as String?,
+            visitDate: row['visit_date'] as String?,
             notes: row['notes'] as String,
             collar: row['collar'] == null
                 ? null
@@ -231,6 +264,7 @@ class CustomerStore {
       details.quantity,
       details.unitPriceMinor,
       details.deliveryDate,
+      details.visitDate,
       garment,
       details.notes,
       details.collar?.name,
@@ -243,14 +277,14 @@ class CustomerStore {
     ];
     if (original == null) {
       _db.execute(
-        '''INSERT INTO tailoring_orders(owner,customer,id,revision,pending,quantity,unit_price_afn_minor,delivery_date,garment,notes,collar,sleeve,hem,pockets,measurements_cm)
-        VALUES(?,?,lower(hex(randomblob(16))),1,1,?,?,?,?,?,?,?,?,?,
+        '''INSERT INTO tailoring_orders(owner,customer,id,revision,pending,quantity,unit_price_afn_minor,delivery_date,visit_date,garment,notes,collar,sleeve,hem,pockets,measurements_cm)
+        VALUES(?,?,lower(hex(randomblob(16))),1,1,?,?,?,?,?,?,?,?,?,?,
         (SELECT json_group_object(field,cm) FROM measurements WHERE owner=? AND id=?))''',
         [_owner, customerId, ...fields, _owner, customerId],
       );
     } else {
       _db.execute(
-        '''UPDATE tailoring_orders SET quantity=?,unit_price_afn_minor=?,delivery_date=?,garment=?,notes=?,collar=?,sleeve=?,hem=?,pockets=?,
+        '''UPDATE tailoring_orders SET quantity=?,unit_price_afn_minor=?,delivery_date=?,visit_date=?,garment=?,notes=?,collar=?,sleeve=?,hem=?,pockets=?,
         revision=revision+1,pending=1 WHERE owner=? AND customer=? AND id=? AND revision=?''',
         [...fields, _owner, customerId, original.id, original.revision],
       );
