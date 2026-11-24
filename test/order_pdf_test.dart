@@ -14,6 +14,7 @@ void main() {
       const customer = (
         id: 'test-customer',
         revision: 1,
+        number: 1,
         name: 'احمد',
         phone: '12345',
       );

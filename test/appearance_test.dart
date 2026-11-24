@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quraishi_tailor/app.dart';
 import 'package:quraishi_tailor/design/appearance.dart';
+import 'package:quraishi_tailor/design/strings.dart';
 
 void main() {
   test(
@@ -10,13 +11,24 @@ void main() {
     () {
       for (final palette in Palette.values) {
         for (final mode in ThemeMode.values) {
-          final saved = Appearance(palette: palette, mode: mode);
-          final restored = Appearance.decode(saved.encoded);
-          expect(restored.palette, palette);
-          expect(restored.mode, mode);
+          for (final language in AppLanguage.values) {
+            final saved = Appearance(
+              palette: palette,
+              mode: mode,
+              language: language,
+            );
+            final restored = Appearance.decode(saved.encoded);
+            expect(restored.palette, palette);
+            expect(restored.mode, mode);
+            expect(restored.language, language);
+          }
         }
       }
       expect(Appearance.decode('invalid').encoded, const Appearance().encoded);
+      // Settings saved before the language option still load (as Persian).
+      final legacy = Appearance.decode('emerald:light');
+      expect(legacy.palette, Palette.emerald);
+      expect(legacy.language, AppLanguage.fa);
     },
   );
 
@@ -35,9 +47,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Midnight Luxury'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Emerald Professional').last);
+    const tr = Tr(AppLanguage.fa);
+    Future<void> choose(Palette palette) async {
+      final swatch = find.text(tr.paletteName(palette)).last;
+      await tester.ensureVisible(swatch);
+      await tester.pumpAndSettle();
+      await tester.tap(swatch);
+      await tester.pumpAndSettle();
+    }
+
+    await choose(Palette.midnight);
+    expect(saved?.palette, Palette.midnight);
+    await choose(Palette.emerald);
     await tester.pumpAndSettle();
     expect(saved?.palette, Palette.emerald);
     expect(

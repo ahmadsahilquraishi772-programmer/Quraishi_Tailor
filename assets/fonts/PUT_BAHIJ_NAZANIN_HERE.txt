@@ -1,0 +1,8 @@
+Copy the Bahij Nazanin font files into this folder, for example:
+
+  BahijNazanin-Regular.ttf
+  BahijNazanin-Bold.ttf
+
+Any file name containing "Bahij" and "Nazanin" (.ttf or .otf) works.
+On Windows they are usually in C:\Windows\Fonts (search "Bahij").
+Then run:  flutter clean  and build again.

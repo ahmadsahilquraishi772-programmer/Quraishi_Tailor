@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quraishi_tailor/app.dart';
 import 'package:quraishi_tailor/data/customer_provider.dart';
 import 'package:quraishi_tailor/data/customer_store.dart';
+import 'package:quraishi_tailor/design/strings.dart';
 import 'package:sqlite3/sqlite3.dart';
+
+const tr = Tr(AppLanguage.fa);
 
 void main() {
   testWidgets('Side navigation remains usable in a short window', (
@@ -48,7 +51,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.byType(width < 600 ? NavigationBar : NavigationRail),
+        width < 600
+            ? find.byKey(const Key('bottom-nav'))
+            : find.byType(NavigationRail),
         findsOneWidget,
       );
       for (final section in [
@@ -57,7 +62,14 @@ void main() {
       ]) {
         await tester.tap(find.byIcon(section.icon));
         await tester.pumpAndSettle();
-        expect(find.text(section.description), findsOneWidget);
+        expect(
+          find.text(switch (section) {
+            TailorSection.measurements => tr.newCustomer,
+            TailorSection.customers => section.title(tr),
+            _ => section.description(tr),
+          }),
+          findsWidgets,
+        );
         final container = ProviderScope.containerOf(
           tester.element(find.byType(Workspace)),
         );

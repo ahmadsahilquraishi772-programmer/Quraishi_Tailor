@@ -3,9 +3,9 @@
     "short_name": "Quraishi Tailor",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Local tailoring workshop",
+    "background_color": "#120510",
+    "theme_color": "#120510",
+    "description": "Quraishi Tailor — premium tailoring workshop",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

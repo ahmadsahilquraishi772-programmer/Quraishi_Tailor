@@ -1,6 +1,10 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+/// Longest edge of gallery thumbnails: sharp in grid cards and always
+/// within the store's 512 KB thumbnail limit.
+const thumbnailEdge = 320;
+
 Future<Uint8List> designPng(Uint8List bytes, {required int maxEdge}) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   try {

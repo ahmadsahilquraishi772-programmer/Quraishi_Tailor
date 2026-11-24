@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,8 @@ import 'package:printing/printing.dart';
 
 import '../data/customer_store.dart';
 import '../data/tailoring_order.dart';
+import '../design/components.dart';
+import '../design/strings.dart';
 import 'order_pdf.dart';
 import 'pdf_file_export.dart';
 
@@ -14,7 +18,9 @@ class OrderPdfScreen extends StatefulWidget {
     super.key,
     required this.customer,
     required this.order,
+    this.photo,
   });
+  final Uint8List? photo;
   final CustomerRecord customer;
   final TailoringOrder order;
   @override
@@ -31,23 +37,18 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
     PdfPageFormat format,
   ) async {
     if (saving) return;
+    final tr = Tr.of(context);
     setState(() => saving = true);
     try {
       final bytes = await generate(format);
       if (!mounted) return;
       final saved = await exportPdfFile(filename, bytes);
       if (mounted && saved) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('PDF saved to the selected location.')),
-        );
+        showNotice(context, tr.pdfSaved);
       }
     } on Exception {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not save the PDF. Please try again.'),
-          ),
-        );
+        showNotice(context, tr.pdfSaveFailed);
       }
     } finally {
       if (mounted) setState(() => saving = false);
@@ -55,36 +56,59 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Order PDF')),
-    body: kIsWeb ? Center(
-      child: FilledButton.icon(
-        icon: const Icon(Icons.download),
-        label: const Text('Download order PDF'),
-        onPressed: saving ? null : () => save(context,
-          (format) => buildOrderPdf(widget.customer, widget.order, format),
-          PdfPageFormat.a4),
-      ),
-    ) : PdfPreview(
-      initialPageFormat: PdfPageFormat.a4,
-      canDebug: false,
-      pdfFileName: filename,
-      actions: [
-        if (!kIsWeb &&
-            (defaultTargetPlatform == TargetPlatform.android ||
-                defaultTargetPlatform == TargetPlatform.windows))
-          Tooltip(
-            message: 'Save PDF to device',
-            child: PdfPreviewAction(
-              icon: const Icon(Icons.save_alt),
-              onPressed: saving ? null : save,
+  Widget build(BuildContext context) {
+    final tr = Tr.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr.orderPdf)),
+      body: PdfPreview(
+        initialPageFormat: PdfPageFormat.a4,
+        canDebug: false,
+        canChangePageFormat: false,
+        canChangeOrientation: false,
+        pdfFileName: filename,
+        actions: [
+          if (kIsWeb ||
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.windows))
+            Tooltip(
+              message: tr.savePdf,
+              child: PdfPreviewAction(
+                icon: const Icon(Icons.save_alt),
+                onPressed: saving ? null : save,
+              ),
             ),
+        ],
+        build: (format) => buildOrderPdf(
+          widget.customer,
+          widget.order,
+          format,
+          photo: widget.photo,
+        ),
+        onError: (_, _) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(tr.pdfPrepareFailed),
+              FilledButton.icon(
+                icon: const Icon(Icons.download),
+                label: Text(tr.downloadPdf),
+                onPressed: saving
+                    ? null
+                    : () => save(
+                        context,
+                        (format) => buildOrderPdf(
+                          widget.customer,
+                          widget.order,
+                          format,
+                          photo: widget.photo,
+                        ),
+                        PdfPageFormat.a4,
+                      ),
+              ),
+            ],
           ),
-      ],
-      build: (format) => buildOrderPdf(widget.customer, widget.order, format),
-      onError: (_, _) => const Center(
-        child: Text('Could not prepare the PDF. Close and try again.'),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

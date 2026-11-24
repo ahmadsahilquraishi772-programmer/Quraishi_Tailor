@@ -38,7 +38,12 @@ void main() {
     final path = phone.uri.resolve('workshop.db').toFilePath();
     final destination = CustomerStore(sqlite3.open(path), 'local-workshop');
     destination.save(name: 'Destination only', phone: '');
-    expect(await verifySnapshot(plain), (customers: 1, orders: 0, photos: 1));
+    final info = await verifySnapshot(plain);
+    expect(
+      (info.customers, info.measurements, info.orders, info.photos),
+      (1, 0, 0, 1),
+    );
+    expect(info.createdAt, isNotNull);
     expect(destination.search().single.name, 'Destination only');
     expect(destination.restoreSnapshot(plain), 'emerald:dark');
     destination.close();
@@ -88,7 +93,14 @@ void main() {
       () => fresh.restoreSnapshot(utf8.encode(jsonEncode(broken))),
       throwsFormatException,
     );
-    expect(fresh.snapshot('emerald:dark'), backup);
+    // A restored workshop backs up to the same data (only the timestamp
+    // differs).
+    Map<String, Object?> content(List<int> bytes) {
+      final data = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+      return {'appearance': data['appearance'], 'tables': data['tables']};
+    }
+
+    expect(content(fresh.snapshot('emerald:dark')), content(backup));
   });
   test('Portable encrypted envelope rejects a wrong password', () async {
     final plain = utf8.encode('sensitive records');

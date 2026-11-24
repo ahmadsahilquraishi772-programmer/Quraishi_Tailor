@@ -12,11 +12,16 @@ void main() {
     for (var index = 0; index < 52; index++) {
       first.save(name: 'Same name', phone: index.toString());
     }
+    db.execute('DROP TABLE customer_numbers');
     db.execute('DROP INDEX customers_by_name');
     db.userVersion = 7;
     final store = CustomerStore(db, 'account');
     final results = [...store.search(query: '  '), ...store.search(offset: 50)];
     expect(results.map((row) => row.id).toSet().length, 52);
+    for (final row in results) {
+      expect(row.number, int.parse(row.phone) + 1);
+    }
+    expect(store.nextCustomerNumber, 53);
     expect(store.pendingCount, 52);
     final plan = db.select(
       'EXPLAIN QUERY PLAN SELECT id,name,phone,revision FROM customers WHERE owner=? ORDER BY name COLLATE NOCASE,id LIMIT 50',
@@ -69,6 +74,7 @@ void main() {
       throwsA(isA<SqliteException>()),
     );
     expect(store.search(), isEmpty);
+    expect(store.nextCustomerNumber, 1);
     expect(store.pendingCount, 0);
   });
 }

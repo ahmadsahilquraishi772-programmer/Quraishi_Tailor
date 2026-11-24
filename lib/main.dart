@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'design/appearance.dart';
+import 'design/fonts.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadAppFont();
   final store = AppearanceStore();
   Appearance initial;
   try {

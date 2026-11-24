@@ -8,10 +8,32 @@ import 'tailoring_order.dart';
 
 part 'workshop_snapshot.dart';
 
-typedef CustomerRecord = ({String id, String name, String phone, int revision});
-typedef DesignTile = ({int id, String name, Uint8List thumbnail});
+typedef CustomerRecord = ({
+  String id,
+  int number,
+  String name,
+  String phone,
+  int revision,
+});
+typedef DesignTile = ({
+  int id,
+  String name,
+  Uint8List thumbnail,
+  DesignCategory category,
+  bool favorite,
+});
 
 enum DesignSort { newest, name }
+
+enum Gender { male, female }
+
+/// Optional extras kept beside a customer record.
+typedef CustomerProfile = ({Gender? gender, Uint8List? photo});
+
+/// Gallery groups shown as chips on the home page.
+enum DesignCategory { local, women, men, formal, other }
+
+String customerCode(int number) => 'Q-${number.toString().padLeft(2, '0')}';
 
 class CustomerStore {
   static const pageSize = 50;
@@ -20,8 +42,12 @@ class CustomerStore {
     _db.execute('PRAGMA foreign_keys = ON');
     _transaction(() {
       final version = _db.userVersion;
-      if (version == 8) return;
-      if (version < 0 || version > 7) {
+      if (version == 11) return;
+      if (version == 10) {
+        _createCustomerNumbers();
+        return;
+      }
+      if (version < 0 || version > 9) {
         throw StateError('Unsupported database version: $version');
       }
       if (version == 0) {
@@ -89,12 +115,53 @@ class CustomerStore {
       if (version < 7) {
         _db.execute('ALTER TABLE tailoring_orders ADD COLUMN visit_date TEXT');
       }
-      _db.execute(
-        'CREATE INDEX customers_by_name ON customers(owner,name COLLATE NOCASE,id)',
-      );
-      _db.userVersion = 8;
+      if (version < 8) {
+        _db.execute(
+          'CREATE INDEX customers_by_name ON customers(owner,name COLLATE NOCASE,id)',
+        );
+      }
+      final galleryColumns = {
+        for (final row in _db.select('PRAGMA table_info(gallery_designs)'))
+          row['name'] as String,
+      };
+      if (!galleryColumns.contains('category')) {
+        _db.execute(
+          "ALTER TABLE gallery_designs ADD COLUMN category TEXT NOT NULL DEFAULT 'other'",
+        );
+      }
+      if (!galleryColumns.contains('favorite')) {
+        _db.execute(
+          'ALTER TABLE gallery_designs ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0,1))',
+        );
+      }
+      _db.execute('''
+        CREATE TABLE IF NOT EXISTS customer_profiles (
+          owner TEXT NOT NULL, id TEXT NOT NULL,
+          gender TEXT CHECK(gender IN ('male','female')), photo BLOB,
+          PRIMARY KEY(owner,id),
+          FOREIGN KEY(owner,id) REFERENCES customers(owner,id)
+        )
+      ''');
+      _createCustomerNumbers();
     });
   }
+
+  void _createCustomerNumbers() {
+    _db.execute(
+      "CREATE TABLE customer_numbers(owner TEXT NOT NULL,id TEXT NOT NULL, number INTEGER NOT NULL CHECK(typeof(number)='integer' AND number>0), PRIMARY KEY(owner,id), UNIQUE(owner,number))",
+    );
+    _db.execute(
+      'INSERT INTO customer_numbers SELECT owner,id,row_number() OVER (PARTITION BY owner ORDER BY rowid) FROM customers',
+    );
+    _db.userVersion = 11;
+  }
+
+  int get nextCustomerNumber =>
+      _db.select(
+            'SELECT coalesce(max(number),0)+1 AS n FROM customer_numbers WHERE owner=?',
+            [_owner],
+          ).single['n']
+          as int;
 
   final CommonDatabase _db;
   final String _owner;
@@ -110,7 +177,13 @@ class CustomerStore {
     return name;
   }
 
-  void addDesign(String name, Uint8List image, Uint8List thumbnail) {
+  /// Saves a design and returns its id.
+  int addDesign(
+    String name,
+    Uint8List image,
+    Uint8List thumbnail, {
+    DesignCategory category = DesignCategory.other,
+  }) {
     if (image.isEmpty ||
         image.length > maxImageBytes ||
         thumbnail.isEmpty ||
@@ -118,9 +191,24 @@ class CustomerStore {
       throw const FormatException('Invalid design image or name.');
     }
     _db.execute(
-      'INSERT INTO gallery_designs(owner,name,image,thumbnail) VALUES(?,?,?,?)',
-      [_owner, checkedDesignName(name), image, thumbnail],
+      'INSERT INTO gallery_designs(owner,name,image,thumbnail,category) VALUES(?,?,?,?,?)',
+      [_owner, checkedDesignName(name), image, thumbnail, category.name],
     );
+    return _db.lastInsertRowId;
+  }
+
+  /// Changes a design's category and/or favorite flag.
+  void updateDesign(int id, {DesignCategory? category, bool? favorite}) {
+    _db.execute(
+      'UPDATE gallery_designs SET category=coalesce(?,category), favorite=coalesce(?,favorite) WHERE owner=? AND id=?',
+      [
+        category?.name,
+        favorite == null ? null : (favorite ? 1 : 0),
+        _owner,
+        id,
+      ],
+    );
+    if (_db.updatedRows != 1) throw StateError('Design unavailable');
   }
 
   void renameDesign(int id, String name) {
@@ -144,16 +232,32 @@ class CustomerStore {
     String query,
     int offset, {
     DesignSort sort = DesignSort.newest,
+    DesignCategory? category,
+    bool favoritesOnly = false,
   }) => _db
       .select(
-        'SELECT id,name,thumbnail FROM gallery_designs WHERE owner=? AND instr(lower(name),lower(?))>0 ORDER BY ${sort == DesignSort.name ? "name COLLATE NOCASE, " : ""}id DESC LIMIT ? OFFSET ?',
-        [_owner, query.trim(), designPageSize, offset],
+        'SELECT id,name,thumbnail,category,favorite FROM gallery_designs '
+        'WHERE owner=? AND instr(lower(name),lower(?))>0 '
+        '${category == null ? '' : 'AND category=? '}'
+        '${favoritesOnly ? 'AND favorite=1 ' : ''}'
+        'ORDER BY ${sort == DesignSort.name ? "name COLLATE NOCASE, " : ""}id DESC LIMIT ? OFFSET ?',
+        [
+          _owner,
+          query.trim(),
+          if (category != null) category.name,
+          designPageSize,
+          offset,
+        ],
       )
       .map(
         (row) => (
           id: row['id'] as int,
           name: row['name'] as String,
           thumbnail: row['thumbnail'] as Uint8List,
+          category:
+              DesignCategory.values.asNameMap()[row['category']] ??
+              DesignCategory.other,
+          favorite: row['favorite'] == 1,
         ),
       )
       .toList();
@@ -177,35 +281,156 @@ class CustomerStore {
     }
   }
 
+  CustomerRecord saveRegistration({
+    required String name,
+    required String phone,
+    CustomerRecord? original,
+    required Gender? gender,
+    required Uint8List? photo,
+    required Map<Measurement, double> values,
+    OrderDetails? order,
+    TailoringOrder? originalOrder,
+  }) {
+    return _transaction(() {
+      final record = _save(name.trim(), phone.trim(), original);
+      if (values.values.any((v) => !v.isFinite || v <= 0)) {
+        throw const FormatException('Invalid length');
+      }
+      _replaceMeasurements(record.id, values);
+      saveProfile(record.id, gender: gender, photo: photo);
+      if (order != null) saveOrder(record.id, order, original: originalOrder);
+      if (originalOrder != null && order != null) {
+        _db.execute(
+          'UPDATE tailoring_orders SET measurements_cm=(SELECT json_group_object(field,cm) FROM measurements WHERE owner=? AND id=?) WHERE owner=? AND customer=? AND id=?',
+          [_owner, record.id, _owner, record.id, originalOrder.id],
+        );
+      }
+      return record;
+    });
+  }
+
+  void deleteCustomer(CustomerRecord record) => _transaction(() {
+    for (final table in [
+      'tailoring_orders',
+      'customer_profiles',
+      'measurements',
+      'pending_customers',
+    ]) {
+      final column = table == 'tailoring_orders' ? 'customer' : 'id';
+      _db.execute('DELETE FROM $table WHERE owner=? AND $column=?', [
+        _owner,
+        record.id,
+      ]);
+    }
+    _db.execute('DELETE FROM customers WHERE owner=? AND id=? AND revision=?', [
+      _owner,
+      record.id,
+      record.revision,
+    ]);
+    if (_db.updatedRows != 1) throw StateError('Customer changed');
+  });
+
   static CustomerRecord _record(Row row) => (
     id: row['id'] as String,
+    number: row['number'] as int,
     name: row['name'] as String,
     phone: row['phone'] as String,
     revision: row['revision'] as int,
   );
 
-  List<CustomerRecord> search({String query = '', int offset = 0}) {
+  List<CustomerRecord> search({
+    String query = '',
+    int offset = 0,
+    Gender? gender,
+  }) {
     if (offset < 0) throw ArgumentError.value(offset);
     final term = query.trim();
+    final idTerm = term.toLowerCase().replaceFirst(RegExp(r'^c-'), '');
     final filter = term.isEmpty
         ? ''
-        : 'AND (instr(lower(name), lower(?)) > 0 OR instr(phone, ?) > 0 OR instr(id, lower(?)) > 0)';
+        : "AND (instr(lower(name), lower(?)) > 0 OR instr(phone, ?) > 0 OR instr(id, ?) > 0 OR instr(printf('q-%02d',number), lower(?)) > 0)";
+    final genderFilter = gender == null
+        ? ''
+        : 'AND id IN (SELECT id FROM customer_profiles WHERE owner = ? AND gender = ?)';
     return _db
         .select(
           '''
-      SELECT id, name, phone, revision FROM customers WHERE owner = ?
+      SELECT id, name, phone, revision, number FROM customers JOIN customer_numbers USING(owner,id) WHERE owner = ?
       $filter
+      $genderFilter
       ORDER BY name COLLATE NOCASE, id LIMIT ? OFFSET ?
     ''',
           [
             _owner,
-            if (term.isNotEmpty) ...[term, term, term],
+            if (term.isNotEmpty) ...[term, term, idTerm, term],
+            if (gender != null) ...[_owner, gender.name],
             pageSize,
             offset,
           ],
         )
         .map(_record)
         .toList();
+  }
+
+  /// Number of orders saved for each of [customerIds].
+  Map<String, int> orderCounts(Iterable<String> customerIds) {
+    final ids = customerIds.toList();
+    if (ids.isEmpty) return const {};
+    return {
+      for (final row in _db.select(
+        'SELECT customer, count(*) AS total FROM tailoring_orders '
+        'WHERE owner=? AND customer IN (${List.filled(ids.length, '?').join(',')}) '
+        'GROUP BY customer',
+        [_owner, ...ids],
+      ))
+        row['customer'] as String: row['total'] as int,
+    };
+  }
+
+  static const maxPhotoBytes = 512 * 1024;
+
+  CustomerProfile profile(String customerId) {
+    final row = _db.select(
+      'SELECT gender,photo FROM customer_profiles WHERE owner=? AND id=?',
+      [_owner, customerId],
+    ).firstOrNull;
+    return (
+      gender: Gender.values.asNameMap()[row?['gender']],
+      photo: row?['photo'] as Uint8List?,
+    );
+  }
+
+  /// Saves gender and photo; clearing both removes the profile row.
+  void saveProfile(String customerId, {Gender? gender, Uint8List? photo}) {
+    if (photo != null && (photo.isEmpty || photo.length > maxPhotoBytes)) {
+      throw const FormatException('Invalid customer photo.');
+    }
+    if (gender == null && photo == null) {
+      _db.execute('DELETE FROM customer_profiles WHERE owner=? AND id=?', [
+        _owner,
+        customerId,
+      ]);
+      return;
+    }
+    _db.execute(
+      '''INSERT INTO customer_profiles(owner,id,gender,photo) VALUES(?,?,?,?)
+        ON CONFLICT(owner,id) DO UPDATE SET gender=excluded.gender, photo=excluded.photo''',
+      [_owner, customerId, gender?.name, photo],
+    );
+  }
+
+  /// Photos for the given customers (customers without one are omitted).
+  Map<String, Uint8List> customerPhotos(Iterable<String> customerIds) {
+    final ids = customerIds.toList();
+    if (ids.isEmpty) return const {};
+    return {
+      for (final row in _db.select(
+        'SELECT id, photo FROM customer_profiles WHERE owner=? AND photo IS NOT NULL '
+        'AND id IN (${List.filled(ids.length, '?').join(',')})',
+        [_owner, ...ids],
+      ))
+        row['id'] as String: row['photo'] as Uint8List,
+    };
   }
 
   int get pendingCount =>
@@ -328,18 +553,22 @@ class CustomerStore {
     }
     return _transaction(() {
       final next = _save(customer.name, customer.phone, customer);
-      _db.execute('DELETE FROM measurements WHERE owner=? AND id=?', [
-        _owner,
-        customer.id,
-      ]);
-      for (final entry in values.entries) {
-        _db.execute(
-          'INSERT INTO measurements(owner,id,field,cm) VALUES(?,?,?,?)',
-          [_owner, customer.id, entry.key.name, entry.value],
-        );
-      }
+      _replaceMeasurements(customer.id, values);
       return next;
     });
+  }
+
+  void _replaceMeasurements(String id, Map<Measurement, double> values) {
+    _db.execute('DELETE FROM measurements WHERE owner=? AND id=?', [
+      _owner,
+      id,
+    ]);
+    for (final entry in values.entries) {
+      _db.execute(
+        'INSERT INTO measurements(owner,id,field,cm) VALUES(?,?,?,?)',
+        [_owner, id, entry.key.name, entry.value],
+      );
+    }
   }
 
   CustomerRecord save({
@@ -349,9 +578,6 @@ class CustomerStore {
   }) {
     final cleanName = name.trim();
     final cleanPhone = phone.trim();
-    if (cleanName.isEmpty || cleanName.length > 160 || cleanPhone.length > 64) {
-      throw const FormatException('Invalid customer details');
-    }
     return _transaction(() => _save(cleanName, cleanPhone, original));
   }
 
@@ -360,12 +586,20 @@ class CustomerStore {
     String cleanPhone,
     CustomerRecord? original,
   ) {
+    if (cleanName.isEmpty || cleanName.length > 160 || cleanPhone.length > 64) {
+      throw const FormatException('Invalid customer details');
+    }
     final id =
         original?.id ??
         _db.select('SELECT lower(hex(randomblob(16))) AS id').single['id']
             as String;
+    final number = original?.number ?? nextCustomerNumber;
     final revision = (original?.revision ?? 0) + 1;
     if (original == null) {
+      _db.execute(
+        'INSERT INTO customer_numbers(owner,id,number) VALUES(?,?,?)',
+        [_owner, id, number],
+      );
       _db.execute(
         'INSERT INTO customers(owner,id,name,phone,revision) VALUES(?,?,?,?,?)',
         [_owner, id, cleanName, cleanPhone, revision],
@@ -384,6 +618,12 @@ class CustomerStore {
         ON CONFLICT(owner,id) DO UPDATE SET revision=excluded.revision''',
       [_owner, id, revision],
     );
-    return (id: id, name: cleanName, phone: cleanPhone, revision: revision);
+    return (
+      id: id,
+      number: number,
+      name: cleanName,
+      phone: cleanPhone,
+      revision: revision,
+    );
   }
 }

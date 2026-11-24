@@ -4,19 +4,28 @@ import '../data/open_native.dart' if (dart.library.js_interop) '../data/open_web
 
 import '../data/customer_store.dart';
 
-typedef BackupCounts = ({int customers, int orders, int photos});
+typedef BackupCounts = ({
+  int customers,
+  int measurements,
+  int orders,
+  int photos,
+  DateTime? createdAt,
+});
 
+/// Restores [snapshot] into a throw-away in-memory database to prove it is
+/// complete and readable, and reports what it contains. Nothing on the
+/// device changes.
 Future<BackupCounts> verifySnapshot(Uint8List snapshot) async {
   final db = await openVerificationDatabase();
   try {
-    CustomerStore(db, 'verification').restoreSnapshot(snapshot);
-    int count(String table) =>
-        db.select('SELECT count(*) AS total FROM $table').single['total']
-            as int;
+    final store = CustomerStore(db, 'verification')..restoreSnapshot(snapshot);
+    final contents = store.contents;
     return (
-      customers: count('customers'),
-      orders: count('tailoring_orders'),
-      photos: count('gallery_designs'),
+      customers: contents.customers,
+      measurements: contents.measurements,
+      orders: contents.orders,
+      photos: contents.photos,
+      createdAt: WorkshopSnapshot.createdAt(snapshot),
     );
   } finally {
     db.close();

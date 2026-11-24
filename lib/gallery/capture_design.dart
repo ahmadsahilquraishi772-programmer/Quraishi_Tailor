@@ -18,6 +18,7 @@ Future<bool> captureDesign({
   required bool Function() isCurrent,
   required Future<bool> Function(Uint8List thumbnail) confirm,
   Future<XFile?> Function() pick = openDesignCamera,
+  DesignCategory category = DesignCategory.other,
 }) async {
   final photo = await pick();
   if (photo == null || !isCurrent()) return false;
@@ -25,12 +26,13 @@ Future<bool> captureDesign({
     throw const FormatException();
   }
   final bytes = await photo.readAsBytes();
-  final thumb = await designPng(bytes, maxEdge: 180);
+  final thumb = await designPng(bytes, maxEdge: thumbnailEdge);
   if (!isCurrent() || !await confirm(thumb) || !isCurrent()) return false;
   store.addDesign(
     'Design ${DateTime.now().toUtc().toIso8601String().split(".").first.replaceAll("T", " ")} UTC',
     bytes,
     thumb,
+    category: category,
   );
   return true;
 }

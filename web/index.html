@@ -18,7 +18,8 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Local tailoring workshop">
+  <meta name="description" content="Quraishi Tailor — premium tailoring workshop">
+  <meta name="theme-color" content="#120510">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -43,8 +44,19 @@
 
   <title>Quraishi Tailor</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; height: 100%; background: #19071d; }
+    #splash { position: fixed; inset: 0; background: #19071d url("assets/assets/brand/launch.png") center / contain no-repeat; }
+  </style>
 </head>
 <body>
+  <div id="splash" aria-label="Loading Quraishi Tailor"></div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var s = document.getElementById('splash');
+      if (s) s.remove();
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
