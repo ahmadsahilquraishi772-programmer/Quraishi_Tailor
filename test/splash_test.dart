@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show AssetImage;
+import 'package:material_ui/material_ui.dart' show ValueKey;
 import 'package:quraishi_tailor/app.dart';
 import 'package:quraishi_tailor/design/strings.dart';
 
-const _poster = AssetImage('assets/brand/launch.png');
+final _poster = find.byKey(const ValueKey('launch-logo'));
 
 void main() {
   testWidgets('Brand intro plays once, then reveals the gallery', (
@@ -12,9 +12,9 @@ void main() {
   ) async {
     await tester.pumpWidget(const ProviderScope(child: TailorApp()));
     await tester.pump(const Duration(milliseconds: 1500));
-    expect(find.image(_poster), findsOneWidget);
+    expect(_poster, findsOneWidget);
     await tester.pumpAndSettle();
-    expect(find.image(_poster), findsNothing);
+    expect(_poster, findsNothing);
     expect(
       find.text(TailorSection.home.description(const Tr(AppLanguage.fa))),
       findsOneWidget,
@@ -28,9 +28,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tapAt(const Offset(10, 10));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.image(_poster), findsOneWidget);
+    expect(_poster, findsOneWidget);
     await tester.pump(const Duration(milliseconds: 2301));
     await tester.pump();
-    expect(find.image(_poster), findsNothing);
+    expect(_poster, findsNothing);
   });
 }

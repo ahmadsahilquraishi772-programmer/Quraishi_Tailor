@@ -2,7 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
+import 'package:printing/printing.dart';
+import 'package:pdf/pdf.dart';
+
+import '../orders/order_pdf.dart';
 
 import '../data/customer_provider.dart';
 import '../data/customer_store.dart';
@@ -465,14 +468,25 @@ class _CustomerDetailsState extends State<_CustomerDetails> {
   Future<void> share(Tr tr) async {
     final customer = widget.customer;
     try {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: tr.customerShareText(
-            customer.name,
-            customerCode(customer.number),
-            customer.phone,
-          ),
-        ),
+      final orders = <TailoringOrder>[];
+      while (true) {
+        final page = widget.store.orders(customer.id, offset: orders.length);
+        orders.addAll(page);
+        if (page.length < CustomerStore.pageSize) break;
+      }
+      final bytes = await buildOrderPdf(
+        customer,
+        null,
+        PdfPageFormat.a4,
+        current: widget.store.measurements(customer.id),
+        photo: profile.photo,
+        gender: profile.gender,
+        history: orders,
+        tr: tr,
+      );
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: customerCode(customer.number) + '.pdf',
       );
     } catch (_) {
       if (mounted) showNotice(context, Tr.of(context).shareFailed);
@@ -766,10 +780,10 @@ class _Overview extends StatelessWidget {
       child: Column(
         spacing: 2,
         children: [
-          _InfoRow(tr.garmentType, order.garment),
+          if (order.garment != '—') _InfoRow(tr.garmentType, order.garment),
           _InfoRow(tr.quantity, tr.n(order.quantity)),
           if (order.unitPriceMinor case final price?)
-            _InfoRow(tr.unitPrice, tr.amount(OrderTerms.amount(price))),
+            _InfoRow(tr.priceAfn, tr.amount(OrderTerms.amount(price))),
           if (order.visitDate case final day?)
             _InfoRow(tr.visitDate, tr.date(day)),
           if (order.deliveryDate case final day?)
@@ -802,19 +816,16 @@ class _MeasurementSummary extends StatelessWidget {
           : Column(
               spacing: 2,
               children: [
-                for (final field in Measurement.values)
+                for (final field in Measurement.active)
                   if (values[field] case final cm?)
                     _InfoRow(
-                      field.label,
-                      '${tr.n(_trim(cm))} ${tr.unitShort(false)}',
+                      tr.measurement(field),
+                      '${tr.length(cm)} ${tr.unitShort(tr.unit == LengthUnit.inch)}',
                     ),
               ],
             ),
     );
   }
-
-  static String _trim(double value) =>
-      value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
 class _InfoRow extends StatelessWidget {

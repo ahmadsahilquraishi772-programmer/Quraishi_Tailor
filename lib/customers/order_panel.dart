@@ -28,7 +28,6 @@ class OrderPanel extends StatefulWidget {
 }
 
 class _OrderPanelState extends State<OrderPanel> {
-  final garment = TextEditingController();
   final notes = TextEditingController();
   final quantity = TextEditingController();
   final price = TextEditingController();
@@ -37,6 +36,7 @@ class _OrderPanelState extends State<OrderPanel> {
   Collar? collar;
   Sleeve? sleeve;
   Hem? hem;
+  bool sandStitch = false;
   final pockets = <Pocket>{};
   TailoringOrder? original;
   bool editing = false;
@@ -51,7 +51,6 @@ class _OrderPanelState extends State<OrderPanel> {
 
   @override
   void dispose() {
-    garment.dispose();
     notes.dispose();
     quantity.dispose();
     price.dispose();
@@ -61,7 +60,7 @@ class _OrderPanelState extends State<OrderPanel> {
   void _load(TailoringOrder? order) {
     final details = order?.details;
     original = order;
-    garment.text = details?.garment ?? '';
+
     notes.text = details?.notes ?? '';
     quantity.text = (details?.quantity ?? 1).toString();
     price.text = details?.unitPriceMinor == null
@@ -74,6 +73,7 @@ class _OrderPanelState extends State<OrderPanel> {
     collar = details?.collar;
     sleeve = details?.sleeve;
     hem = details?.hem;
+    sandStitch = details?.sandStitch ?? false;
     pockets
       ..clear()
       ..addAll(details?.pockets ?? {});
@@ -94,7 +94,7 @@ class _OrderPanelState extends State<OrderPanel> {
   void save(Tr tr) {
     try {
       widget.store.saveOrder(widget.customer.id, (
-        garment: garment.text,
+        garment: original?.details.garment ?? '—',
         quantity: OrderTerms.parseQuantity(quantity.text),
         unitPriceMinor: OrderTerms.parsePrice(price.text),
         deliveryDate: deliveryDate,
@@ -103,6 +103,7 @@ class _OrderPanelState extends State<OrderPanel> {
         collar: collar,
         sleeve: sleeve,
         hem: hem,
+        sandStitch: sandStitch,
         pockets: pockets,
       ), original: original);
       setState(() {
@@ -261,11 +262,6 @@ class _OrderPanelState extends State<OrderPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            TextField(
-              controller: garment,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(labelText: tr.garmentType),
-            ),
             Row(
               spacing: 12,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,8 +280,7 @@ class _OrderPanelState extends State<OrderPanel> {
                       decimal: true,
                     ),
                     decoration: InputDecoration(
-                      labelText: tr.unitPrice,
-                      suffixText: tr.afn,
+                      labelText: tr.priceAfn,
                       helperText: tr.optional,
                     ),
                   ),
@@ -328,24 +323,29 @@ class _OrderPanelState extends State<OrderPanel> {
                 alignLabelWithHint: true,
               ),
             ),
+            CheckboxListTile(
+              title: Text(tr.sandStitch),
+              value: sandStitch,
+              onChanged: (v) => setState(() => sandStitch = v ?? false),
+            ),
             options<Collar>(
               tr.collar,
               Collar.values,
-              (item) => item.label,
+              (item) => tr.styleName(item.name, item.label),
               (item) => collar == item,
               (item, selected) => collar = selected ? item : null,
             ),
             options<Sleeve>(
               tr.sleeve,
               Sleeve.values,
-              (item) => item.label,
+              (item) => tr.styleName(item.name, item.label),
               (item) => sleeve == item,
               (item, selected) => sleeve = selected ? item : null,
             ),
             options<Pocket>(
               tr.pockets,
               Pocket.values,
-              (item) => item.label,
+              (item) => tr.styleName(item.name, item.label),
               pockets.contains,
               (item, selected) {
                 if (selected) {
@@ -358,7 +358,7 @@ class _OrderPanelState extends State<OrderPanel> {
             options<Hem>(
               tr.hem,
               Hem.values,
-              (item) => item.label,
+              (item) => tr.styleName(item.name, item.label),
               (item) => hem == item,
               (item, selected) => hem = selected ? item : null,
             ),
@@ -390,12 +390,14 @@ class _OrderPanelState extends State<OrderPanel> {
           else if (saved.isEmpty)
             ListTile(title: Text(tr.noHistory))
           else
-            for (final field in Measurement.values)
+            for (final field in Measurement.active)
               if (saved[field] case final value?)
                 ListTile(
                   dense: true,
-                  title: Text(field.label),
-                  trailing: Text('${tr.n(value)} ${tr.unitShort(false)}'),
+                  title: Text(tr.measurement(field)),
+                  trailing: Text(
+                    '${tr.length(value)} ${tr.unitShort(tr.unit == LengthUnit.inch)}',
+                  ),
                 ),
         ],
       ),
@@ -433,7 +435,7 @@ class _OrderCard extends StatelessWidget {
                   const IconBadge(Icons.checkroom_rounded),
                   Expanded(
                     child: Text(
-                      details.garment,
+                      details.garment == '—' ? tr.orders : details.garment,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium,

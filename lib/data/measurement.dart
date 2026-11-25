@@ -1,25 +1,27 @@
 import 'numeric_input.dart';
 
 enum Measurement {
-  jacketLength('قد کرتی'),
-  chest('بغل'),
-  hem('بر دامن'),
-  shoulder('سر شانه'),
-  neck('یخن دور گردن'),
-  sleeve('آستین'),
-  upperArm('دور بازو'),
-  wrist('دور بند دست'),
-  torso('قد بالاتنه'),
-  waist('دور کمر'),
-  abdomen('دور شکم'),
-  hip('دور سورین'),
-  trouserLength('قد پطلون'),
-  trouserWaist('کمر پطلون'),
-  thigh('دور پت'),
-  cuff('دور پاچه'),
-  ankle('دور بند پای');
+  jacketLength('قد کرتی', 'Jacket length'),
+  chest('بغل', 'Chest'),
+  hem('بر دامن', 'Hem width'),
+  shoulder('سر شانه', 'Shoulder width'),
+  neck('یخن دور گردن', 'Neck circumference'),
+  sleeve('آستین', 'Sleeve length'),
+  upperArm('دور بازو', 'Upper arm'),
+  wrist('دور بند دست', 'Wrist'),
+  torso('قد بالاتنه', 'Bodice length'),
+  waist('دور کمر', 'Waist'),
+  abdomen('دور شکم', 'Abdomen'),
+  hip('دور سورین', 'Hips'),
+  trouserLength('قد پطلون', 'Trouser length'),
+  trouserWaist('کمر پطلون', 'Trouser waist'),
+  thigh('دور پت', 'Thigh'),
+  cuff('دور پاچه', 'Leg opening'),
+  ankle('دور بند پای', 'Ankle');
 
-  const Measurement(this.label);
+  const Measurement(this.label, this.english);
+  final String english;
+  static final active = values.where((v) => v != ankle).toList(growable: false);
   final String label;
 }
 
@@ -29,6 +31,10 @@ enum LengthUnit {
 
   const LengthUnit(this.centimeters);
   final double centimeters;
+
+  String format(double cm) => (cm / centimeters)
+      .toStringAsFixed(4)
+      .replaceFirst(RegExp(r'\.?0+$'), '');
 
   double parse(String input) {
     final normalized = normalizeNumber(input);

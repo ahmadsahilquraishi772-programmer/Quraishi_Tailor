@@ -20,6 +20,8 @@ void main() {
   });
   test('Prices use exact minor units and accept Dari input', () {
     expect(OrderTerms.parsePrice('۱۲٫۰۵'), 1205);
+    expect(OrderTerms.amount(OrderTerms.parsePrice('۲۵۰۰')!), '2500');
+    expect(OrderTerms.amount(OrderTerms.parsePrice('2500.00')! * 2), '5000');
     expect(OrderTerms.amount(OrderTerms.parsePrice('0.10')! * 3), '0.30');
     expect(OrderTerms.parseQuantity('۳'), 3);
     expect(() => OrderTerms.parsePrice('1.001'), throwsFormatException);
@@ -66,6 +68,7 @@ void main() {
         collar: Collar.indian,
         sleeve: Sleeve.cuffed,
         hem: Hem.round,
+        sandStitch: false,
         pockets: {Pocket.side, Pocket.front},
       );
       const plain = (
@@ -78,6 +81,7 @@ void main() {
         collar: null,
         sleeve: null,
         hem: null,
+        sandStitch: false,
         pockets: <Pocket>{},
       );
       store.saveOrder(customer.id, details);

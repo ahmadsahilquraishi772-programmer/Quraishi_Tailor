@@ -27,6 +27,7 @@ void main() {
         collar: Collar.indian,
         sleeve: Sleeve.plain,
         hem: Hem.square,
+        sandStitch: false,
         pockets: {Pocket.side},
         notes: List.filled(90, 'یادداشت سفارش').join('\n'),
       );

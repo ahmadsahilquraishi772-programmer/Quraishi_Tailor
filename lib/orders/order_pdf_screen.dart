@@ -83,6 +83,7 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
           widget.order,
           format,
           photo: widget.photo,
+          tr: tr,
         ),
         onError: (_, _) => Center(
           child: Column(
@@ -101,6 +102,7 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
                           widget.order,
                           format,
                           photo: widget.photo,
+                          tr: tr,
                         ),
                         PdfPageFormat.a4,
                       ),

@@ -4,6 +4,22 @@ import 'package:quraishi_tailor/data/measurement.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('Form and report lengths omit decimal padding in either unit', () {
+    expect(LengthUnit.cm.format(40), '40');
+    expect(LengthUnit.cm.format(40.5), '40.5');
+    expect(LengthUnit.inch.format(25.4), '10');
+    expect(LengthUnit.inch.format(26.67), '10.5');
+  });
+  test('The registration sheet keeps sixteen bilingual measurements', () {
+    expect(Measurement.active.length, 16);
+    expect(Measurement.active[12], Measurement.trouserLength);
+    expect(Measurement.active[12].label, 'قد پطلون');
+    expect(Measurement.active.last, Measurement.cuff);
+    expect(
+      Measurement.active.every((m) => RegExp('[A-Za-z]').hasMatch(m.english)),
+      isTrue,
+    );
+  });
   test(
     'All 17 fields round trip, stale and cross-owner edits are rejected',
     () {

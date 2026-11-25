@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 
 import '../data/customer_store.dart';
 import '../data/measurement.dart';
@@ -8,6 +10,7 @@ import '../data/tailoring_order.dart';
 import '../design/components.dart';
 import '../design/date_picker.dart';
 import '../design/strings.dart';
+import '../orders/order_pdf.dart';
 import 'customer_photo.dart';
 
 class MeasurementForm extends StatefulWidget {
@@ -47,6 +50,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
   Hem? hem;
   Set<Pocket> pockets = {};
   TailoringOrder? originalOrder;
+  bool sandStitch = false;
   String? garment;
   String? visitDate = OrderTerms.date(DateTime.now());
   String? deliveryDate;
@@ -68,6 +72,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
       originalOrder = widget.store.orders(customer.id).firstOrNull;
       final details = originalOrder?.details;
       if (details != null) {
+        sandStitch = details.sandStitch;
         garment = details.garment;
         quantity.text = details.quantity.toString();
         if (details.unitPriceMinor case final amount?)
@@ -106,11 +111,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
   void display() {
     for (final entry in inputs.entries) {
       final cm = canonical[entry.key];
-      entry.value.text = cm == null
-          ? ''
-          : (cm / unit.centimeters)
-                .toStringAsFixed(4)
-                .replaceFirst(RegExp(r'\.?0+$'), '');
+      entry.value.text = cm == null ? '' : unit.format(cm);
     }
   }
 
@@ -125,7 +126,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
           next[field] = unit.parse(text);
         }
       } on FormatException {
-        setState(() => error = tr.invalidMeasurement(field.label));
+        setState(() => error = tr.invalidMeasurement(tr.measurement(field)));
         return false;
       }
     }
@@ -137,12 +138,14 @@ class _MeasurementFormState extends State<MeasurementForm> {
     return true;
   }
 
-  void toggleUnit(Tr tr) {
-    if (!collect(tr)) return;
-    setState(() {
-      unit = unit == LengthUnit.cm ? LengthUnit.inch : LengthUnit.cm;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final preferred = Tr.of(context).unit;
+    if (unit != preferred) {
+      unit = preferred;
       display();
-    });
+    }
   }
 
   Future<void> pickPhoto() async {
@@ -158,32 +161,6 @@ class _MeasurementFormState extends State<MeasurementForm> {
     }
   }
 
-  Future<void> pickGarment(Tr tr) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          children: [
-            for (final option in tr.garmentPresets)
-              ListTile(
-                title: Text(option),
-                trailing: option == garment
-                    ? Icon(
-                        Icons.check_rounded,
-                        color: Theme.of(sheet).colorScheme.primary,
-                      )
-                    : null,
-                onTap: () => Navigator.pop(sheet, option),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked != null && mounted) setState(() => garment = picked);
-  }
-
   Future<void> pickDate(String? day, ValueChanged<String?> change) async {
     final picked = await pickAppDate(
       context,
@@ -194,13 +171,16 @@ class _MeasurementFormState extends State<MeasurementForm> {
     }
   }
 
-  void save(Tr tr) {
+  bool sharing = false;
+
+  Future<void> save(Tr tr, {bool share = false}) async {
+    if (sharing) return;
     if (!collect(tr)) return;
 
     late final OrderDetails order;
     try {
       order = (
-        garment: garment ?? tr.garmentPresets.first,
+        garment: garment ?? '—',
         quantity: OrderTerms.parseQuantity(quantity.text),
         unitPriceMinor: OrderTerms.parsePrice(price.text),
         deliveryDate: deliveryDate,
@@ -209,6 +189,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
         collar: collar,
         sleeve: sleeve,
         hem: hem,
+        sandStitch: sandStitch,
         pockets: pockets,
       );
       OrderTerms.validate(order);
@@ -239,6 +220,20 @@ class _MeasurementFormState extends State<MeasurementForm> {
         originalOrder: originalOrder,
       );
       showNotice(context, tr.savedAll);
+      if (share) {
+        setState(() => sharing = true);
+        try {
+          final savedOrder = widget.store.orders(record.id).firstWhere(
+            (item) => originalOrder == null || item.id == originalOrder!.id,
+          );
+          final bytes = await buildOrderPdf(record, savedOrder, PdfPageFormat.a4,
+              tr: tr, photo: photo);
+          await Printing.sharePdf(bytes: bytes, filename: '${customerCode(record.number)}.pdf');
+        } catch (_) {
+          if (mounted) showNotice(context, tr.shareFailed);
+        }
+        if (!mounted) return;
+      }
       widget.onClose(record);
     } on FormatException {
       setState(() => error = tr.customerInvalid);
@@ -259,13 +254,14 @@ class _MeasurementFormState extends State<MeasurementForm> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const Divider(),
-      Text(
-        title,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
+      if (title.isNotEmpty)
+        Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
-      ),
       for (final value in values)
         InkWell(
           onTap: () => setState(() => change(value)),
@@ -362,6 +358,34 @@ class _MeasurementFormState extends State<MeasurementForm> {
                                 controller: name,
                               ),
                             ),
+                            _Labeled(
+                              label: tr.phone,
+                              child: _Input(
+                                key: const Key('customer-phone'),
+                                controller: phone,
+                                keyboard: TextInputType.phone,
+                                ltr: true,
+                                icon: Icons.phone_outlined,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 22),
+                        child: Column(
+                          spacing: 6,
+                          children: [
+                            PhotoBadge(
+                              name: name.text,
+                              photo: photo,
+                              size: 78,
+                              busy: photoBusy,
+                              tooltip: photo == null
+                                  ? tr.addPhoto
+                                  : tr.changePhoto,
+                              onTap: pickPhoto,
+                            ),
                             Align(
                               alignment: AlignmentDirectional.centerStart,
                               child: Semantics(
@@ -388,28 +412,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
                                 ),
                               ),
                             ),
-                            _Labeled(
-                              label: tr.phone,
-                              child: _Input(
-                                key: const Key('customer-phone'),
-                                controller: phone,
-                                keyboard: TextInputType.phone,
-                                ltr: true,
-                                icon: Icons.phone_outlined,
-                              ),
-                            ),
                           ],
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 22),
-                        child: PhotoBadge(
-                          name: name.text,
-                          photo: photo,
-                          size: 78,
-                          busy: photoBusy,
-                          tooltip: photo == null ? tr.addPhoto : tr.changePhoto,
-                          onTap: pickPhoto,
                         ),
                       ),
                     ],
@@ -425,29 +428,6 @@ class _MeasurementFormState extends State<MeasurementForm> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     spacing: 8,
                     children: [
-                      Expanded(
-                        flex: 4,
-                        child: _Labeled(
-                          label: tr.garmentType,
-                          child: _Box(
-                            onTap: () => pickGarment(tr),
-                            trailing: const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                            ),
-                            child: Text(
-                              garment ?? tr.garmentPresets.first,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: garment == null
-                                    ? scheme.onSurfaceVariant
-                                    : scheme.onSurface,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                       Expanded(
                         flex: 4,
                         child: _Labeled(
@@ -568,27 +548,14 @@ class _MeasurementFormState extends State<MeasurementForm> {
                                     ),
                               ),
                             ),
-                            TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.white,
-                              ),
-                              onPressed: () => toggleUnit(tr),
-                              icon: const Icon(
-                                Icons.swap_horiz_rounded,
-                                size: 18,
-                              ),
-                              label: Text(inch ? 'in' : 'cm'),
+                            Text(
+                              inch ? 'in' : 'cm',
+                              style: const TextStyle(color: Colors.white),
                             ),
                           ],
                         ),
                         for (final (index, field)
-                            in Measurement.values
-                                .where(
-                                  (field) =>
-                                      field != Measurement.trouserLength ||
-                                      canonical.containsKey(field),
-                                )
-                                .indexed) ...[
+                            in Measurement.active.indexed) ...[
                           if (index > 0)
                             Divider(
                               height: 1,
@@ -598,7 +565,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
                             ),
                           _MeasurementRow(
                             number: tr.n(index + 1),
-                            label: field.label,
+                            label: tr.measurement(field),
                             unit: inch ? 'in' : 'cm',
                             controller: inputs[field]!,
                             onChanged: () => edited.add(field),
@@ -625,23 +592,30 @@ class _MeasurementFormState extends State<MeasurementForm> {
                           ),
                         ),
                         options(
+                          '',
+                          [true],
+                          (_) => tr.sandStitch,
+                          (_) => sandStitch,
+                          (_) => sandStitch = !sandStitch,
+                        ),
+                        options(
                           tr.collar,
                           Collar.values,
-                          (v) => v.label,
+                          (v) => tr.styleName(v.name, v.label),
                           (v) => v == collar,
                           (v) => collar = v == collar ? null : v,
                         ),
                         options(
                           tr.sleeve,
                           Sleeve.values,
-                          (v) => v.label,
+                          (v) => tr.styleName(v.name, v.label),
                           (v) => v == sleeve,
                           (v) => sleeve = v == sleeve ? null : v,
                         ),
                         options(
                           tr.pockets,
                           Pocket.values,
-                          (v) => v.label,
+                          (v) => tr.styleName(v.name, v.label),
                           pockets.contains,
                           (v) {
                             if (!pockets.remove(v)) pockets.add(v);
@@ -650,7 +624,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
                         options(
                           tr.hem,
                           Hem.values,
-                          (v) => v.label,
+                          (v) => tr.styleName(v.name, v.label),
                           (v) => v == hem,
                           (v) => hem = v == hem ? null : v,
                         ),
@@ -667,8 +641,14 @@ class _MeasurementFormState extends State<MeasurementForm> {
               ? tr.saveMeasurements
               : (tr.isFa ? 'ذخیره و ادامه' : 'Save and continue'),
           icon: Icons.save_outlined,
-          onPressed: loaded ? () => save(tr) : null,
+          onPressed: loaded && !sharing ? () => save(tr) : null,
         ),
+        if (second && loaded)
+          OutlinedButton.icon(
+            onPressed: sharing ? null : () => save(tr, share: true),
+            icon: const Icon(Icons.share_outlined),
+            label: Text(tr.isFa ? 'ذخیره و اشتراک PDF' : 'Save and share PDF'),
+          ),
       ],
     );
   }

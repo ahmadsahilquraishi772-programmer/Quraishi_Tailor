@@ -1,3 +1,5 @@
+import '../data/measurement.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -133,37 +135,49 @@ class Appearance {
     this.palette = Palette.royal,
     this.mode = ThemeMode.light,
     this.language = AppLanguage.fa,
+    this.unit = LengthUnit.cm,
   });
   final Palette palette;
   final ThemeMode mode;
   final AppLanguage language;
+  final LengthUnit unit;
 
   /// Reads `palette:mode[:language]`; older values without a language
   /// keep working and default to Persian.
   static Appearance decode(String? saved) {
     final parts = (saved ?? '').split(':');
-    if (parts.length < 2 || parts.length > 3) return const Appearance();
+    if (parts.length < 2 || parts.length > 4) return const Appearance();
     final palette = Palette.values.asNameMap()[parts[0]];
     final mode = ThemeMode.values.asNameMap()[parts[1]];
-    final language = parts.length == 3
+    final language = parts.length >= 3
         ? AppLanguage.values.asNameMap()[parts[2]]
         : AppLanguage.fa;
     if (palette == null || mode == null || language == null) {
       return const Appearance();
     }
-    return Appearance(palette: palette, mode: mode, language: language);
+    return Appearance(
+      palette: palette,
+      mode: mode,
+      unit: parts.length == 4 && parts[3] == "inch"
+          ? LengthUnit.inch
+          : LengthUnit.cm,
+      language: language,
+    );
   }
 
-  String get encoded => '${palette.name}:${mode.name}:${language.name}';
+  String get encoded =>
+      '${palette.name}:${mode.name}:${language.name}${unit == LengthUnit.inch ? ':inch' : ''}';
 
   Appearance copyWith({
     Palette? palette,
     ThemeMode? mode,
     AppLanguage? language,
+    LengthUnit? unit,
   }) => Appearance(
     palette: palette ?? this.palette,
     mode: mode ?? this.mode,
     language: language ?? this.language,
+    unit: unit ?? this.unit,
   );
 
   ThemeData theme(Brightness brightness) {

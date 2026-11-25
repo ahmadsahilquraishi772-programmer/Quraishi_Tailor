@@ -1,3 +1,5 @@
+import '../data/measurement.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/customer_store.dart';
@@ -19,12 +21,33 @@ class TrScope extends InheritedWidget {
   final Tr tr;
 
   @override
-  bool updateShouldNotify(TrScope old) => old.tr.language != tr.language;
+  bool updateShouldNotify(TrScope old) =>
+      old.tr.language != tr.language || old.tr.unit != tr.unit;
 }
 
 /// All user-facing text, in Persian (Dari) and English.
 class Tr {
-  const Tr(this.language);
+  const Tr(this.language, [this.unit = LengthUnit.cm]);
+  final LengthUnit unit;
+  String get sandStitch => isFa ? 'سند دوزی' : 'Sand stitching';
+  String styleName(String name, String dari) => isFa
+      ? dari
+      : const {
+              'pakistani': 'Pakistani',
+              'indian': 'Indian',
+              'arabic': 'Arabic',
+              'reverse': 'Reverse collar',
+              'cuffed': 'Cuffed',
+              'plain': 'Plain',
+              'round': 'Round',
+              'square': 'Square',
+              'pleated': 'Pleated',
+              'side': 'Side pocket',
+              'front': 'Front pocket',
+            }[name] ??
+            name;
+  String measurement(Measurement field) => isFa ? field.label : field.english;
+  String length(double cm) => n(unit.format(cm));
   final AppLanguage language;
 
   static Tr of(BuildContext context) =>
@@ -88,7 +111,8 @@ class Tr {
 
   // Brand
   String get appName => 'Quraishi Tailor';
-  String get appTagline => _t('Professional tailoring app', 'اپلیکیشن حرفه‌ای خیاطی');
+  String get appTagline =>
+      _t('Professional tailoring app', 'اپلیکیشن حرفه‌ای خیاطی');
   String get studio => _t('TAILORING STUDIO', 'خیاطی حرفه‌ای');
 
   // Common
@@ -142,20 +166,22 @@ class Tr {
     'عکس بهترین کرتی، پیراهن و گلدوزی‌های خود را اضافه کنید تا به هر مشتری نشان دهید.',
   );
   String get noDesignsTitle => _t('No matching designs', 'طرحی پیدا نشد');
-  String get noDesignsBody => _t(
-    'Try another name or category.',
-    'نام یا دستهٔ دیگری را امتحان کنید.',
-  );
+  String get noDesignsBody =>
+      _t('Try another name or category.', 'نام یا دستهٔ دیگری را امتحان کنید.');
   String get addPhotoTitle => _t('Add a new photo', 'افزودن عکس جدید');
   String get takePhoto => _t('Take photo with camera', 'گرفتن عکس با دوربین');
   String get takePhotoHint =>
       _t('Confirm before it is saved', 'پیش از ذخیره تأیید می‌کنید');
-  String get choosePhoto => _t('Choose from gallery / files', 'انتخاب از گالری / فایل‌ها');
-  String get choosePhotoHint => _t('JPEG or PNG, up to 8 MB', 'JPEG یا PNG، حداکثر ۸ مگابایت');
+  String get choosePhoto =>
+      _t('Choose from gallery / files', 'انتخاب از گالری / فایل‌ها');
+  String get choosePhotoHint =>
+      _t('JPEG or PNG, up to 8 MB', 'JPEG یا PNG، حداکثر ۸ مگابایت');
   String get categoryLabel => _t('Category', 'دسته‌بندی');
-  String get savePhotoTitle => _t('Save this design photo?', 'این عکس ذخیره شود؟');
+  String get savePhotoTitle =>
+      _t('Save this design photo?', 'این عکس ذخیره شود؟');
   String get savePhoto => _t('Save photo', 'ذخیره عکس');
-  String get designSaved => _t('Design saved on this device.', 'طرح در این دستگاه ذخیره شد.');
+  String get designSaved =>
+      _t('Design saved on this device.', 'طرح در این دستگاه ذخیره شد.');
   String get cameraUnavailable => _t(
     'Camera unavailable. Check camera access or choose a file instead.',
     'دوربین در دسترس نیست. اجازهٔ دوربین را بررسی کنید یا فایل انتخاب کنید.',
@@ -200,10 +226,8 @@ class Tr {
   String get customerName => _t('Customer name', 'نام مشتری');
   String get phone => _t('Phone number', 'شماره تماس');
   String get phoneOptional => _t('Phone (optional)', 'شماره تماس (اختیاری)');
-  String get searchCustomers => _t(
-    'Search by name, phone or ID',
-    'جستجو بر اساس نام، شماره تماس یا ID',
-  );
+  String get searchCustomers =>
+      _t('Search by name, phone or ID', 'جستجو بر اساس نام، شماره تماس یا ID');
   String get customerSaved =>
       _t('Customer saved on this device.', 'مشتری ذخیره شد.');
   String get customerInvalid => _t(
@@ -252,7 +276,7 @@ class Tr {
   String get customerId => _t('Customer ID', 'ID مشتری');
   String get autoId => _t('Assigned on save', 'خودکار پس از ذخیره');
   String get choose => _t('Choose', 'انتخاب کنید');
-  String get priceAfn => _t('Price (AFN)', 'قیمت (افغانی)');
+  String get priceAfn => _t('Garment price', 'قیمت لباس');
   String get switchUnit => _t('Switch unit', 'تغییر واحد');
   List<String> get garmentPresets => isFa
       ? const [
@@ -283,7 +307,8 @@ class Tr {
       _t('Garment measurements ($count)', 'اندازه‌های لباس (${n(count)} مورد)');
   String get centimeters => _t('Centimeters', 'سانتی‌متر');
   String get inches => _t('Inches', 'اینچ');
-  String unitShort(bool inch) => inch ? _t('in', 'اینچ') : _t('cm', 'سانتی‌متر');
+  String unitShort(bool inch) =>
+      inch ? _t('in', 'اینچ') : _t('cm', 'سانتی‌متر');
   String get saveMeasurements => _t('Save measurements', 'ذخیره اندازه‌ها');
   String get measurementsSaved =>
       _t('Measurements saved on this device.', 'اندازه‌ها ذخیره شد.');
@@ -320,7 +345,8 @@ class Tr {
   String get sleeve => _t('Sleeve', 'آستین');
   String get hem => _t('Hem', 'دامن');
   String get pockets => _t('Pockets', 'جیب');
-  String get notes => _t('Notes / customer requests', 'یادداشت / فرمایشات مشتری');
+  String get notes =>
+      _t('Notes / customer requests', 'یادداشت / فرمایشات مشتری');
   String get saveOrder => _t('Save order', 'ثبت و ذخیره');
   String get orderSaved => _t('Order saved on this device.', 'سفارش ذخیره شد.');
   String orderInvalid(String detail) => _t(
@@ -344,7 +370,7 @@ class Tr {
   );
   String get previewPdf => _t('Preview order PDF', 'پیش‌نمایش PDF سفارش');
   String qty(int count) => _t('Qty $count', 'تعداد ${n(count)}');
-  String amount(String value) => _t('$value AFN', '${n(value)} افغانی');
+  String amount(String value) => n(value);
   String deliveryOn(String day) => _t('Delivery $day', 'اخذ ${date(day)}');
   String visitOn(String day) => _t('Visit $day', 'مراجعه ${date(day)}');
   String get snapshotNote => _t(
@@ -432,7 +458,8 @@ class Tr {
     'Back up at least once a week and keep the file on another device.',
     'هر هفته پشتیبان بگیرید و فایل را روی دستگاه دیگری نگه دارید.',
   );
-  String get backedUp => _t('Your workshop is backed up.', 'اطلاعات شما پشتیبان دارد.');
+  String get backedUp =>
+      _t('Your workshop is backed up.', 'اطلاعات شما پشتیبان دارد.');
   String get included => _t('Included in every backup', 'در هر پشتیبان');
   String get incCustomers => _t('Customers', 'مشتریان');
   String get incMeasurements => _t('Measurements', 'اندازه‌ها');
@@ -481,7 +508,8 @@ class Tr {
     'Backup is complete and readable. This device was not changed.',
     'فایل پشتیبان کامل و قابل خواندن است. چیزی در این دستگاه تغییر نکرد.',
   );
-  String get restoreQuestion => _t('Restore this backup?', 'این پشتیبان بازیابی شود؟');
+  String get restoreQuestion =>
+      _t('Restore this backup?', 'این پشتیبان بازیابی شود؟');
   String get restoreWarning => _t(
     'Everything currently on this device (customers, orders, measurements and gallery photos) will be replaced. Create a backup first if you may need it.',
     'همهٔ اطلاعات فعلی این دستگاه (مشتریان، سفارش‌ها، اندازه‌ها و عکس‌ها) جایگزین می‌شود. اگر لازم دارید، اول پشتیبان بگیرید.',
@@ -491,10 +519,8 @@ class Tr {
     'Workshop restored: $customers customers, $orders orders and $photos photos are back.',
     'بازیابی انجام شد: ${n(customers)} مشتری، ${n(orders)} سفارش و ${n(photos)} عکس برگشت.',
   );
-  String get appearanceNotRestored => _t(
-    'Appearance could not be updated.',
-    'تنظیمات ظاهر به‌روز نشد.',
-  );
+  String get appearanceNotRestored =>
+      _t('Appearance could not be updated.', 'تنظیمات ظاهر به‌روز نشد.');
   String get restoreFailed => _t(
     'Restore failed. Check the password and file. Nothing on this device was replaced.',
     'بازیابی ناموفق بود. رمز و فایل را بررسی کنید. هیچ اطلاعاتی جایگزین نشد.',

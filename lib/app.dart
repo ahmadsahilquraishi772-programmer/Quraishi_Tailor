@@ -1,3 +1,5 @@
+import 'data/measurement.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -90,7 +92,8 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 class TailorApp extends ConsumerWidget {
-  const TailorApp({super.key});
+  const TailorApp({super.key, this.showIntro = true});
+  final bool showIntro;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -108,10 +111,12 @@ class TailorApp extends ConsumerWidget {
           : Design.transition,
       routerConfig: ref.watch(routerProvider),
       builder: (_, child) => TrScope(
-        tr: Tr(language),
+        tr: Tr(language, appearance.unit),
         child: Directionality(
           textDirection: language.direction,
-          child: SplashGate(child: child ?? const SizedBox()),
+          child: showIntro
+              ? SplashGate(child: child ?? const SizedBox())
+              : child ?? const SizedBox(),
         ),
       ),
     );
@@ -173,10 +178,6 @@ class Workspace extends StatelessWidget {
                                     Color(0xff371335),
                                     Color(0xff1e0d29),
                                   ],
-                                ),
-                                border: Border.all(
-                                  color: const Color(0xffeee1f2),
-                                  width: 2,
                                 ),
                                 borderRadius: BorderRadius.circular(24),
                               )
@@ -241,6 +242,7 @@ class Workspace extends StatelessWidget {
     ],
     TailorSection.settings => const [
       _LanguagePanel(),
+      _UnitPanel(),
       AppearancePanel(),
       _BackupSection(),
       _AboutCard(),
@@ -376,6 +378,39 @@ class _LanguagePanel extends ConsumerWidget {
   }
 }
 
+class _UnitPanel extends ConsumerWidget {
+  const _UnitPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = Tr.of(context);
+    final current = ref.watch(appearanceProvider);
+    return SectionPanel(
+      title: tr.isFa ? 'واحد اندازه' : 'Measurement unit',
+      icon: Icons.straighten,
+      child: SegmentedButton<LengthUnit>(
+        showSelectedIcon: false,
+        selected: {current.unit},
+        onSelectionChanged: (value) => ref
+            .read(appearanceProvider.notifier)
+            .change(current.copyWith(unit: value.first))
+            .catchError((Object _) {
+              if (context.mounted) showNotice(context, tr.appearanceSaveFailed);
+            }),
+        segments: [
+          for (final language in LengthUnit.values)
+            ButtonSegment(
+              value: language,
+              label: Text(
+                language == LengthUnit.cm ? tr.centimeters : tr.inches,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _BackupSection extends ConsumerWidget {
   const _BackupSection();
 
@@ -434,19 +469,10 @@ class _AboutCard extends StatelessWidget {
                   ),
                 ],
               ),
-              Text(tr.featuresTitle, style: theme.textTheme.titleMedium),
-              for (final feature in tr.features)
-                Row(
-                  spacing: 10,
-                  children: [
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size: 20,
-                      color: brand.accent,
-                    ),
-                    Expanded(child: Text(feature)),
-                  ],
-                ),
+              const Text(
+                'Powered by TalkNest\nMade by Ahmad Sahil Qurashi',
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),

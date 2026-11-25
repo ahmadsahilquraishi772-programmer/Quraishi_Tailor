@@ -41,7 +41,6 @@ flutter:
         - asset: assets/fonts/Amiri-Regular.ttf
   assets:
     - assets/brand/logo.png
-    - assets/brand/launch.png
     # Every file in this folder is bundled, including the Bahij Nazanin
     # .ttf files you place here (loaded at startup by lib/design/fonts.dart).
     - assets/fonts/

@@ -46,6 +46,7 @@ typedef OrderDetails = ({
   Collar? collar,
   Sleeve? sleeve,
   Hem? hem,
+  bool sandStitch,
   Set<Pocket> pockets,
 });
 typedef TailoringOrder = ({
@@ -80,8 +81,12 @@ abstract final class OrderTerms {
         (parts.length == 2 ? int.parse(parts.last.padRight(2, '0')) : 0);
   }
 
-  static String amount(int minor) =>
-      '${minor ~/ 100}.${(minor % 100).toString().padLeft(2, '0')}';
+  static String amount(int minor) {
+    final whole = minor ~/ 100;
+    final fraction = minor % 100;
+    if (fraction == 0) return whole.toString();
+    return '$whole.${fraction.toString().padLeft(2, '0')}';
+  }
   static String date(DateTime day) => day.toIso8601String().split('T').first;
   static void validate(OrderDetails details) {
     final price = details.unitPriceMinor;

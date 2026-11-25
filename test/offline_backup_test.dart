@@ -72,6 +72,7 @@ void main() {
       collar: Collar.indian,
       sleeve: null,
       hem: null,
+      sandStitch: false,
       pockets: {Pocket.side},
     ));
     final image = Uint8List.fromList([12, 42]);

@@ -477,9 +477,12 @@ class CustomerStore {
             hem: row['hem'] == null
                 ? null
                 : Hem.values.byName(row['hem'] as String),
+            sandStitch: (row['pockets'] as String)
+                .split(',')
+                .contains('sandStitch'),
             pockets: (row['pockets'] as String)
                 .split(',')
-                .where((key) => key.isNotEmpty)
+                .where((key) => key.isNotEmpty && key != 'sandStitch')
                 .map(Pocket.values.byName)
                 .toSet(),
           ),
@@ -511,10 +514,12 @@ class CustomerStore {
       details.collar?.name,
       details.sleeve?.name,
       details.hem?.name,
-      Pocket.values
-          .where(details.pockets.contains)
-          .map((item) => item.name)
-          .join(','),
+      [
+        if (details.sandStitch) 'sandStitch',
+        ...Pocket.values
+            .where(details.pockets.contains)
+            .map((item) => item.name),
+      ].join(','),
     ];
     if (original == null) {
       _db.execute(
