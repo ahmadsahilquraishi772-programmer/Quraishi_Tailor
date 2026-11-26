@@ -125,7 +125,7 @@ class _OrderPanelState extends State<OrderPanel> {
       builder: (_) => OrderPdfScreen(
         customer: widget.customer,
         order: order,
-        photo: widget.store.profile(widget.customer.id).photo,
+        photo: widget.store.profile(widget.customer.id).photo, gender: widget.store.profile(widget.customer.id).gender,
       ),
     ),
   );

@@ -19,8 +19,10 @@ class OrderPdfScreen extends StatefulWidget {
     required this.customer,
     required this.order,
     this.photo,
+    this.gender,
   });
   final Uint8List? photo;
+  final Gender? gender;
   final CustomerRecord customer;
   final TailoringOrder order;
   @override
@@ -83,6 +85,7 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
           widget.order,
           format,
           photo: widget.photo,
+          gender: widget.gender,
           tr: tr,
         ),
         onError: (_, _) => Center(
@@ -102,6 +105,7 @@ class _OrderPdfScreenState extends State<OrderPdfScreen> {
                           widget.order,
                           format,
                           photo: widget.photo,
+                          gender: widget.gender,
                           tr: tr,
                         ),
                         PdfPageFormat.a4,

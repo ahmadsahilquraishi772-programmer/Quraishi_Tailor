@@ -632,7 +632,7 @@ class _CustomerDetailsState extends State<_CustomerDetails> {
                   MaterialPageRoute(
                     builder: (_) => OrderPdfScreen(
                       customer: customer,
-                      order: orders.first,
+                      order: orders.first, gender: profile.gender,
                       photo: profile.photo,
                     ),
                   ),

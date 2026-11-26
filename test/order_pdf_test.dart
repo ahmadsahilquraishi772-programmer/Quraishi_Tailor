@@ -42,13 +42,24 @@ void main() {
           details: details,
           measurements: lengths,
         ), PdfPageFormat.a4);
+        final combined = await buildOrderPdf(
+          customer,
+          null,
+          PdfPageFormat.a4,
+          current: {Measurement.waist: 75},
+          history: [
+            for (final id in ['first', 'second'])
+              (id: id, revision: 1, details: details, measurements: lengths),
+          ],
+        );
+        expect(
+          RegExp(r'/Type\s*/Page\b').allMatches(latin1.decode(combined)).length,
+          1,
+        );
         final raw = latin1.decode(bytes);
         expect(raw, startsWith('%PDF-'));
         expect(raw, contains('%%EOF'));
-        expect(
-          RegExp(r'/Type\s*/Page\b').allMatches(raw).length,
-          greaterThan(1),
-        );
+        expect(RegExp(r'/Type\s*/Page\b').allMatches(raw).length, equals(1));
       }
     },
   );

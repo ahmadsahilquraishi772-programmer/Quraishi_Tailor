@@ -227,7 +227,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
             (item) => originalOrder == null || item.id == originalOrder!.id,
           );
           final bytes = await buildOrderPdf(record, savedOrder, PdfPageFormat.a4,
-              tr: tr, photo: photo);
+              tr: tr, photo: photo, gender: gender);
           await Printing.sharePdf(bytes: bytes, filename: '${customerCode(record.number)}.pdf');
         } catch (_) {
           if (mounted) showNotice(context, tr.shareFailed);
